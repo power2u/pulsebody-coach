@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LogIn, LogOut, Plus, Share2, Trash2 } from 'lucide-react';
+import { FileText, LogIn, LogOut, Plus, Share2, Trash2 } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   collection,
@@ -18,6 +18,7 @@ import { BiomarkerPanel } from './components/BiomarkerPanel';
 import { CoachWorkspace } from './components/CoachWorkspace';
 import { ImportLabModal } from './components/ImportLabModal';
 import { MultiReportChart } from './components/MultiReportChart';
+import { ReportSourceModal } from './components/ReportSourceModal';
 import { ShareSummaryModal } from './components/ShareSummaryModal';
 import {
   auth,
@@ -28,6 +29,7 @@ import {
   signOutUser,
 } from './firebase';
 import { attachPreviousValues } from './utils/reportComparison';
+import { deletePdfFile, savePdfFile } from './utils/pdfStorage';
 
 const STORAGE_KEY_NOTES = 'pulsebody_coach_notes_v1';
 const STORAGE_KEY_HABITS = 'pulsebody_coach_habits_v1';
@@ -73,6 +75,7 @@ export function App() {
 
   const [showImport, setShowImport] = useState<boolean>(false);
   const [showShare, setShowShare] = useState<boolean>(false);
+  const [showSource, setShowSource] = useState<boolean>(false);
 
   const [selectedHabits, setSelectedHabits] = useState<Set<string>>(() => {
     try {
@@ -239,18 +242,28 @@ export function App() {
     diet: string,
     medications: string[],
     allergies: string[],
-    importedSystems: BodySystem[]
+    importedSystems: BodySystem[],
+    rawText: string,
+    sourceFileName: string,
+    uploadedFile: File | null
   ) => {
     let activeUser = user;
     if (!activeUser) {
       activeUser = await handleSignIn();
     }
 
+    const newReportId = `rep_${Date.now()}`;
+    if (uploadedFile) {
+      await savePdfFile(newReportId, uploadedFile);
+    }
+
     const newReport: LabReport = {
-      id: `rep_${Date.now()}`,
+      id: newReportId,
       label: reportLabel,
       date: reportDate || new Date().toISOString().slice(0, 10),
       systems: importedSystems,
+      ...(rawText.trim() ? { rawText: rawText.trim().slice(0, 50000) } : {}),
+      ...(sourceFileName ? { sourceFileName } : {}),
     };
 
     const nowIso = new Date().toISOString();
@@ -350,7 +363,48 @@ export function App() {
     setShowImport(false);
   };
 
+  const handleUpdateReport = async (
+    client: ClientProfile,
+    repIdx: number,
+    updated: { label: string; date: string; rawText?: string; systems?: BodySystem[] }
+  ) => {
+    const targetRep = client.reports[repIdx];
+    if (!targetRep) return;
+    const updatedReport: LabReport = {
+      ...targetRep,
+      label: updated.label,
+      date: updated.date,
+      ...(updated.rawText !== undefined ? { rawText: updated.rawText } : {}),
+      ...(updated.systems ? { systems: updated.systems } : {}),
+    };
+    const nextReports = client.reports
+      .map((r, i) => (i === repIdx ? updatedReport : r))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const newIdx = nextReports.findIndex((r) => r.id === targetRep.id);
+
+    if (user) {
+      try {
+        await updateDoc(doc(db, 'clients', client.id), {
+          reports: nextReports,
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `clients/${client.id}`);
+      }
+    } else {
+      setLocalClients((prev) =>
+        prev.map((c) => (c.id === client.id ? { ...c, reports: nextReports } : c))
+      );
+    }
+    setReportIdx(newIdx >= 0 ? newIdx : 0);
+    setActiveSystemId(null);
+  };
+
   const handleDeleteReport = async (client: ClientProfile, repIdx: number) => {
+    const target = client.reports[repIdx];
+    if (target) {
+      void deletePdfFile(target.id);
+    }
     const remainingReports = client.reports.filter((_, i) => i !== repIdx);
     if (remainingReports.length === 0) {
       await handleDeleteClient(client);
@@ -376,6 +430,9 @@ export function App() {
   };
 
   const handleDeleteClient = async (client: ClientProfile) => {
+    for (const rep of client.reports) {
+      void deletePdfFile(rep.id);
+    }
     if (user) {
       try {
         await deleteDoc(doc(db, 'clients', client.id));
@@ -552,6 +609,16 @@ export function App() {
             <button
               type="button"
               className="btn"
+              title="View Source PDF / Edit Date & Re-parse"
+              aria-label="View Source PDF or Edit Report"
+              onClick={() => setShowSource(true)}
+              style={{ padding: '0 8px', height: 34 }}
+            >
+              <FileText size={13} />
+            </button>
+            <button
+              type="button"
+              className="btn"
               title={`Delete ${currentReport.label}`}
               aria-label={`Delete ${currentReport.label}`}
               onClick={() => handleDeleteReport(currentClient, safeReportIdx)}
@@ -660,6 +727,14 @@ export function App() {
           selectedHabits={selectedHabits}
           notesByKey={notesByKey}
           onClose={() => setShowShare(false)}
+        />
+      )}
+      {showSource && currentClient && currentReport && (
+        <ReportSourceModal
+          report={currentReport}
+          refSex={currentClient.refSex || ''}
+          onClose={() => setShowSource(false)}
+          onSaveUpdate={(updated) => handleUpdateReport(currentClient, safeReportIdx, updated)}
         />
       )}
     </div>

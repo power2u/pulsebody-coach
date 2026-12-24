@@ -18,7 +18,10 @@ interface ImportLabModalProps {
     diet: string,
     medications: string[],
     allergies: string[],
-    systems: BodySystem[]
+    systems: BodySystem[],
+    rawText: string,
+    sourceFileName: string,
+    uploadedFile: File | null
   ) => void | Promise<void>;
 }
 
@@ -56,6 +59,8 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
   const [medsText, setMedsText] = useState('');
   const [allergiesText, setAllergiesText] = useState('');
   const [rawText, setRawText] = useState('');
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [sourceFileName, setSourceFileName] = useState('');
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -88,6 +93,8 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
     e.target.value = '';
     if (!file) return;
     setError('');
+    setUploadedFile(file);
+    setSourceFileName(file.name);
 
     if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
       try {
@@ -141,7 +148,10 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
         diet || selectedExisting?.diet || '',
         meds.length ? meds : selectedExisting?.medications || [],
         allergies.length ? allergies : selectedExisting?.allergies || [],
-        previewSystems
+        previewSystems,
+        rawText,
+        sourceFileName,
+        uploadedFile
       );
     } finally {
       setIsSaving(false);

@@ -300,17 +300,34 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
                   <div className={`range-dot ${out ? 'flagged' : ''}`} style={{ left: `${pct}%` }} />
                 </div>
 
-                <div className="marker-bottom" style={{ flexWrap: 'wrap', gap: 4 }}>
-                  <span>
-                    Standard: <strong className="font-mono-num">{m.min}–{m.max}</strong>
-                    {m.guideline ? ` (${m.guideline})` : ''}
-                    {typeof m.labMin === 'number' && typeof m.labMax === 'number' && (
-                      <>
-                        {' · '}Lab: <strong className="font-mono-num">{m.labMin}–{m.labMax}</strong>
-                      </>
-                    )}
-                  </span>
-                  <span className={out ? 'flagged-text' : ''}>{rangeLabel}</span>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                    marginTop: 6,
+                    fontSize: '11.5px',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span>
+                      <strong>Standard Range:</strong>{' '}
+                      <span className="font-mono-num">{m.min} – {m.max} {m.unit}</span>
+                      {m.guideline ? ` (${m.guideline})` : ''}
+                    </span>
+                    <span className={out ? 'flagged-text' : ''} style={{ fontWeight: 600 }}>{rangeLabel}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span>
+                      <strong>Lab Range:</strong>{' '}
+                      {typeof m.labMin === 'number' && typeof m.labMax === 'number' ? (
+                        <span className="font-mono-num">{m.labMin} – {m.labMax} {m.unit}</span>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)' }}>Not specified in report</span>
+                      )}
+                    </span>
+                  </div>
                 </div>
               </div>
             );

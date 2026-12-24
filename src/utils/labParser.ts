@@ -43,38 +43,42 @@ export async function extractTextFromPdf(file: File): Promise<string> {
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
+    const items: { str: string; x: number; y: number }[] = [];
+
+    for (const item of content.items) {
+      if (!('str' in item)) continue;
+      const text = item.str.trim();
+      if (!text) continue;
+      const x = Array.isArray(item.transform) ? item.transform[4] : 0;
+      const y = Array.isArray(item.transform) ? item.transform[5] : 0;
+      items.push({ str: text, x, y });
+    }
+
+    // Sort top-to-bottom (Y descending), then left-to-right (X ascending)
+    items.sort((a, b) => {
+      if (Math.abs(b.y - a.y) > 4) return b.y - a.y;
+      return a.x - b.x;
+    });
+
     const lines: string[] = [];
     let currentLine: string[] = [];
     let lastY: number | null = null;
 
-    for (const item of content.items) {
-      if (!('str' in item)) continue;
-      const text = item.str;
-      const y = Array.isArray(item.transform) ? item.transform[5] : null;
-
-      if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+    for (const it of items) {
+      if (lastY !== null && Math.abs(it.y - lastY) > 4) {
         if (currentLine.length > 0) {
-          lines.push(currentLine.join(' ').trim());
+          lines.push(currentLine.join(' '));
           currentLine = [];
         }
       }
-      if (text.trim()) {
-        currentLine.push(text.trim());
-      }
-      if (y !== null) {
-        lastY = y;
-      }
-      if ('hasEOL' in item && item.hasEOL && currentLine.length > 0) {
-        lines.push(currentLine.join(' ').trim());
-        currentLine = [];
-        lastY = null;
-      }
+      currentLine.push(it.str);
+      lastY = it.y;
+    }
+    if (currentLine.length > 0) {
+      lines.push(currentLine.join(' '));
     }
 
-    if (currentLine.length > 0) {
-      lines.push(currentLine.join(' ').trim());
-    }
-    pages.push(lines.filter(Boolean).join('\n'));
+    pages.push(lines.join('\n'));
   }
 
   return pages.join('\n');
@@ -361,26 +365,42 @@ function extractMarkerValueFromLine(
   line: string,
   rule: MarkerRule
 ): { rawVal: number; rawUnit: string } | null {
+  // Focus on text starting from the matched biomarker keyword so leading serial/code numbers are ignored
+  let targetSlice = line;
+  for (const rx of rule.patterns) {
+    const m = rx.exec(line);
+    if (m) {
+      targetSlice = line.slice(m.index + m[0].length);
+      break;
+    }
+  }
+
   // Remove dates, times, and reference ranges (e.g. 0.7 - 1.3 or 2021-12-24) so they aren't mistaken for results
-  const cleaned = line
-    .replace(/\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b/g, ' ')
-    .replace(/\b\d{1,2}[-/]\d{1,2}[-/](?:20\d{2}|\d{2})\b/g, ' ')
+  const cleaned = targetSlice
+    .replace(/\b20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b/g, ' ')
+    .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.](?:20\d{2}|\d{2})\b/g, ' ')
     .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ')
     .replace(/\(\s*\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?\s*\)/g, ' ')
     .replace(/\b\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?\b/g, ' ');
 
   // 1. Prioritize a number immediately followed by a recognized lab unit
   const unitRx =
-    /(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/L|mmol\/mol|mmol\/L|[uµ]mol\/L|nmol\/L|pmol\/L|[uµm]IU\/mL|mIU\/L|ng\/mL|ng\/dL|pg\/mL|[uµ]g\/dL|[uµ]g\/L|IU\/mL|IU\/L|U\/L|mEq\/L|mm\/hr|mg\/L|mL\/min|fL|pg|M\/[uµ]L|K\/[uµ]L|%)/i;
+    /(\d+(?:\.\d+)?)\s*(mg\/dL|gm?\/dL|gm?%|g\/L|mmol\/mol|mmol\/L|[uµ]mol\/L|nmol\/L|pmol\/L|[uµm]IU\/mL|mIU\/L|ng\/mL|ng\/dL|pg\/mL|[uµ]g\/dL|[uµ]g\/L|IU\/mL|IU\/L|U\/L|mEq\/L|mm\/hr|mg\/L|mL\/min|fL|pg|M\/[uµ]L|K\/[uµ]L|lakhs?\/cumm|thou\/cumm|cells\/cumm|\/cumm|mill\/cumm|%)/i;
   const unitMatch = cleaned.match(unitRx);
   if (unitMatch) {
-    const rawVal = parseFloat(unitMatch[1]);
+    let rawVal = parseFloat(unitMatch[1]);
+    const rawUnit = unitMatch[2].trim();
     if (!Number.isNaN(rawVal)) {
-      return { rawVal, rawUnit: unitMatch[2].trim() };
+      if (/lakhs?\/cumm/i.test(rawUnit)) {
+        rawVal = roundSmart(rawVal * 100);
+      } else if (/cells\/cumm|\/cumm/i.test(rawUnit) && rawVal > 100) {
+        rawVal = roundSmart(rawVal / 1000);
+      }
+      return { rawVal, rawUnit };
     }
   }
 
-  // 2. Fallback: find numbers after the matched keyword, skipping 4-digit years (2000-2035)
+  // 2. Fallback: find numbers after the matched keyword, skipping 4-digit years (1990-2035)
   const candidates = Array.from(cleaned.matchAll(/(\d+(?:\.\d+)?)/g));
   for (const m of candidates) {
     const val = parseFloat(m[1]);

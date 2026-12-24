@@ -40,6 +40,8 @@ export interface LabReport {
   label: string;
   date: string;
   systems: BodySystem[];
+  rawText?: string;
+  sourceFileName?: string;
 }
 
 export type RefSex = 'female' | 'male' | '';
