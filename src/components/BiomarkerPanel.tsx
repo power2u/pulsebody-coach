@@ -258,15 +258,16 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
             const rangeLeft = ((m.min - visualMin) / (visualMax - visualMin)) * 100;
             const rangeWidth = ((m.max - m.min) / (visualMax - visualMin)) * 100;
 
-            let rangeLabel = "Within the lab's range";
-            if (m.value < m.min) rangeLabel = "Below the lab's range";
-            if (m.value > m.max) rangeLabel = "Above the lab's range";
+            let rangeLabel = 'Within standard range';
+            if (m.value < m.min) rangeLabel = 'Below standard range';
+            if (m.value > m.max) rangeLabel = 'Above standard range';
 
             const delta = typeof m.prev === 'number' ? +(m.value - m.prev).toFixed(2) : null;
+            const labValueText = m.inputDisplay || `${m.value} ${m.unit}`;
 
             return (
               <div key={m.name} className="marker-item">
-                <div className="marker-top">
+                <div className="marker-top" style={{ alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
                   <div>
                     <span className="marker-name">{m.name}</span>
                     {delta !== null && delta !== 0 && (
@@ -275,9 +276,24 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className={`marker-value font-mono-num ${out ? 'flagged' : ''}`}>
-                    {m.value} {m.unit}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginLeft: 'auto' }}>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                        Lab Value
+                      </div>
+                      <span className="font-mono-num" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        {labValueText}
+                      </span>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                        Standard Value
+                      </div>
+                      <span className={`marker-value font-mono-num ${out ? 'flagged' : ''}`}>
+                        {m.value} {m.unit}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="range-track">
