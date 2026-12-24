@@ -609,12 +609,12 @@ export function App() {
             <button
               type="button"
               className="btn"
-              title="View Source PDF / Edit Date & Re-parse"
-              aria-label="View Source PDF or Edit Report"
+              title="Re-crawl PDF, Edit Date & Reconfirm Values"
+              aria-label="Re-crawl PDF or Reconfirm Report Values"
               onClick={() => setShowSource(true)}
-              style={{ padding: '0 8px', height: 34 }}
+              style={{ padding: '0 10px', height: 34, fontSize: 12, whiteSpace: 'nowrap' }}
             >
-              <FileText size={13} />
+              <FileText size={13} /> Re-crawl / Edit
             </button>
             <button
               type="button"
