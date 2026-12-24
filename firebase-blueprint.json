@@ -1,0 +1,80 @@
+{
+  "entities": {
+    "ClientProfile": {
+      "title": "Client Profile",
+      "description": "A coached client profile with demographics, medications, allergies, and chronological lab reports.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the coach/owner",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Client full name",
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display heading for the 3D body view",
+          "maxLength": 140
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Coaching focus summary",
+          "maxLength": 200
+        },
+        "refSex": {
+          "type": "string",
+          "description": "Reference sex for lab ranges (female, male, or empty)",
+          "maxLength": 16
+        },
+        "diet": {
+          "type": "string",
+          "description": "Dietary preference",
+          "maxLength": 60
+        },
+        "medications": {
+          "type": "array",
+          "description": "Current medications list"
+        },
+        "allergies": {
+          "type": "array",
+          "description": "Known allergies list"
+        },
+        "reports": {
+          "type": "array",
+          "description": "Ordered list of lab reports for this client"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when created",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when last updated",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "displayName",
+        "subtitle",
+        "medications",
+        "allergies",
+        "reports",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/clients/{clientId}": {
+      "schema": "ClientProfile",
+      "description": "Per-coach client profiles and their multi-report lab histories"
+    }
+  }
+}

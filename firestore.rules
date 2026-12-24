@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// Assumed Data Model: Collection clients (ID: clientId) -> fields: ownerId (string, required, immutable, <= 128), name (string, required, <= 120), displayName (string, required, <= 140), subtitle (string, required, <= 200), refSex (string, optional, in ['', 'female', 'male']), diet (string, optional, <= 60), medications (list, required, <= 50), allergies (list, required, <= 50), reports (list, required, <= 30), createdAt (string, required, immutable, <= 40), updatedAt (string, required, <= 40)
+// Access Matrix: Collection clients -> get/list: owner (resource.data.ownerId == request.auth.uid); create: authenticated owner (request.resource.data.ownerId == request.auth.uid); update: owner (ownerId & createdAt immutable); delete: owner
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return isAuthenticated() && request.auth.uid == ownerId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'displayName',
+          'subtitle',
+          'medications',
+          'allergies',
+          'reports',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'displayName',
+          'subtitle',
+          'refSex',
+          'diet',
+          'medications',
+          'allergies',
+          'reports',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 140
+        && data.subtitle is string && data.subtitle.size() <= 200
+        && (!('refSex' in data) || (data.refSex is string && data.refSex in ['', 'female', 'male']))
+        && (!('diet' in data) || (data.diet is string && data.diet.size() <= 60))
+        && data.medications is list && data.medications.size() <= 50
+        && data.allergies is list && data.allergies.size() <= 50
+        && data.reports is list && data.reports.size() <= 30
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 40;
+    }
+
+    match /clients/{clientId} {
+      allow get, list: if isOwner(resource.data.ownerId);
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidClient(request.resource.data);
+      allow update: if isOwner(resource.data.ownerId)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidClient(request.resource.data);
+      allow delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

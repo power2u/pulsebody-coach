@@ -1,6 +1,7 @@
 import React from 'react';
-import { Sparkles, CheckSquare, Pill, TrendingUp } from 'lucide-react';
+import { Sparkles, CheckSquare, Pill, TrendingUp, GitCompareArrows } from 'lucide-react';
 import { getSystemFlagCount, isMarkerOutOfRange, type BodySystem, type ClientProfile, type SystemId } from '../types/health';
+import { deduceMultiReportChanges } from '../utils/reportComparison';
 
 interface CoachWorkspaceProps {
   client: ClientProfile;
@@ -53,7 +54,7 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
     medHint = 'Med Note: Statin therapy can occasionally cause muscle fatigue; monitor recovery & CoQ10-rich foods.';
   }
 
-  // What Changed top deltas
+  // What Changed top deltas (step change vs previous report)
   const topChanges = systems
     .flatMap((s) =>
       s.markers
@@ -65,6 +66,9 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
         }))
     )
     .slice(0, 4);
+
+  // Multi-report longitudinal panel deductions (CBC, Lipids, LFT, KFT, etc.)
+  const panelDeductions = deduceMultiReportChanges(client.reports);
 
   const clientSelectedCount = Array.from(selectedHabits).filter((k) =>
     k.startsWith(`${client.id}:`)
@@ -122,6 +126,47 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
               {c.name} {c.delta > 0 ? `↑ +${c.delta}` : `↓ ${c.delta}`}
             </span>
           ))}
+        </div>
+      )}
+
+      {/* Multi-Report Panel Deductions */}
+      {panelDeductions.length > 0 && (
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: 'var(--bg-surface-subtle)',
+            border: '1px solid var(--border-subtle)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '12.5px', fontWeight: 700 }}>
+              <GitCompareArrows size={14} color="var(--accent-primary)" />
+              Multi-Report Panel Deductions ({client.reports.length} reports)
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 190, overflowY: 'auto' }}>
+            {panelDeductions.map((panel) => (
+              <div
+                key={panel.systemId}
+                style={{
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  background: '#fff',
+                  border: '1px solid var(--border-subtle)',
+                  fontSize: '11.5px'
+                }}
+              >
+                <div style={{ fontWeight: 700, marginBottom: 2, color: 'var(--text-primary)' }}>
+                  {panel.panelTitle} <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>({panel.reportCount} reports)</span>
+                </div>
+                <div style={{ color: 'var(--text-secondary)', lineHeight: 1.4 }}>{panel.deduction}</div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

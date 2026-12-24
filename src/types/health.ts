@@ -16,6 +16,8 @@ export interface Biomarker {
   min: number;
   max: number;
   prev?: number;
+  inputDisplay?: string;
+  guideline?: string;
 }
 
 export interface BodySystem {
@@ -38,11 +40,15 @@ export interface LabReport {
   systems: BodySystem[];
 }
 
+export type RefSex = 'female' | 'male' | '';
+
 export interface ClientProfile {
   id: string;
   name: string;
   displayName: string;
   subtitle: string;
+  refSex?: RefSex;
+  diet?: string;
   medications: string[];
   allergies: string[];
   reports: LabReport[];
