@@ -1,0 +1,334 @@
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play, BookOpen, Activity, Volume2, VolumeX } from 'lucide-react';
+import { getSystemFlagCount, isMarkerOutOfRange, type BodySystem, type SystemId } from '../types/health';
+
+interface BiomarkerPanelProps {
+  systems: BodySystem[];
+  activeSystemId: SystemId | null;
+  reportTab: 'report' | 'learn';
+  isAutoPlaying: boolean;
+  onChangeTab: (tab: 'report' | 'learn') => void;
+  onSelectSystem: (id: SystemId | null) => void;
+  onToggleAutoPlay: () => void;
+}
+
+const HINDI_SYSTEM_NAMES: Record<SystemId, string> = {
+  thyroid: 'थायरॉइड (Thyroid)',
+  cholesterol: 'कोलेस्ट्रॉल और हृदय (Cholesterol)',
+  blood: 'रक्त और हीमोग्लोबिन (Blood)',
+  inflammation: 'सूजन के संकेत (Inflammation)',
+  liver: 'लिवर (Liver)',
+  pancreas: 'पैंक्रियास और शुगर (Blood Sugar)',
+  kidneys: 'किडनी (Kidneys)',
+  salts: 'शरीर के लवण (Electrolytes)',
+  vitamins: 'विटामिन्स (Vitamins)'
+};
+
+export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
+  systems,
+  activeSystemId,
+  reportTab,
+  isAutoPlaying,
+  onChangeTab,
+  onSelectSystem,
+  onToggleAutoPlay
+}) => {
+  const [speechLang, setSpeechLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const activeIdx = activeSystemId ? systems.findIndex((s) => s.id === activeSystemId) : -1;
+  const activeSystem = activeIdx >= 0 ? systems[activeIdx] : null;
+
+  const totalTests = systems.reduce((sum, s) => sum + s.markers.length, 0);
+  const totalFlagged = systems.reduce((sum, s) => sum + getSystemFlagCount(s), 0);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [activeSystemId]);
+
+  const handleReadAloud = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+
+    if (isSpeaking) {
+      synth.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+
+    let text = '';
+    if (!activeSystem) {
+      text =
+        speechLang === 'hi-IN'
+          ? `इस रिपोर्ट में ${systems.length} अंगों के ${totalTests} टेस्ट हैं। इनमें से ${totalFlagged} टेस्ट सामान्य सीमा से बाहर हैं।`
+          : `Report overview: ${totalTests} tests across ${systems.length} body parts. ${totalFlagged} markers are outside the lab's range.`;
+    } else {
+      const flagged = activeSystem.markers.filter(isMarkerOutOfRange);
+      if (speechLang === 'hi-IN') {
+        const markerLines = activeSystem.markers
+          .map((m) => {
+            const status = m.value < m.min ? 'कम है' : m.value > m.max ? 'ज्यादा है' : 'सामान्य है';
+            return `${m.name} ${m.value} ${m.unit} है, जो ${status}।`;
+          })
+          .join(' ');
+        text = `${HINDI_SYSTEM_NAMES[activeSystem.id]}। ${
+          flagged.length > 0 ? `${flagged.length} टेस्ट सामान्य सीमा से बाहर हैं।` : 'सभी टेस्ट सामान्य सीमा में हैं।'
+        } ${markerLines}`;
+      } else {
+        const markerLines = activeSystem.markers
+          .map((m) => {
+            const status = m.value < m.min ? 'below range' : m.value > m.max ? 'above range' : 'within range';
+            return `${m.name} is ${m.value} ${m.unit}, ${status}.`;
+          })
+          .join(' ');
+        text = `${activeSystem.name}. ${activeSystem.shortDesc} ${markerLines}`;
+      }
+    }
+
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = speechLang;
+    utter.rate = 0.95;
+    utter.onend = () => setIsSpeaking(false);
+    utter.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    synth.speak(utter);
+  };
+
+  return (
+    <div className="panel-card">
+      {/* Segmented Tour Progress */}
+      <div
+        className="tour-progress"
+        style={{ gridTemplateColumns: `repeat(${systems.length}, minmax(0, 1fr))` }}
+      >
+        {systems.map((sys, idx) => {
+          const isActive = idx === activeIdx;
+          const isPassed = activeIdx >= 0 && idx < activeIdx;
+          return (
+            <button
+              key={sys.id}
+              type="button"
+              title={sys.name}
+              className={`tour-seg ${isActive ? 'active' : isPassed ? 'passed' : ''}`}
+              onClick={() => onSelectSystem(sys.id)}
+            />
+          );
+        })}
+      </div>
+
+      {/* Header & My report / Learn toggle */}
+      <div className="panel-header">
+        <div>
+          <div className="panel-title-row">
+            <h2>{activeSystem ? activeSystem.name : 'Report Overview'}</h2>
+            <span className="step-counter">
+              {activeSystem ? `${activeIdx + 1} of ${systems.length}` : `${systems.length} body parts`}
+            </span>
+          </div>
+          <p className="panel-desc">
+            {activeSystem
+              ? reportTab === 'learn'
+                ? activeSystem.learnMore
+                : activeSystem.shortDesc
+              : `${totalTests} tests in ${systems.length} body parts, ${totalFlagged} outside the lab's range.`}
+          </p>
+        </div>
+
+        <div className="segmented" role="tablist" aria-label="Report or Learn mode">
+          <button
+            id="tab-my-report"
+            type="button"
+            className={reportTab === 'report' ? 'active' : ''}
+            onClick={() => onChangeTab('report')}
+          >
+            <Activity size={12} style={{ display: 'inline', marginRight: 4 }} />
+            My report
+          </button>
+          <button
+            id="tab-learn"
+            type="button"
+            className={reportTab === 'learn' ? 'active' : ''}
+            onClick={() => onChangeTab('learn')}
+          >
+            <BookOpen size={12} style={{ display: 'inline', marginRight: 4 }} />
+            Learn
+          </button>
+        </div>
+      </div>
+
+      {/* Status Badge + Read Aloud EN / HI */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        {activeSystem ? (
+          <span className={`status-badge ${getSystemFlagCount(activeSystem) > 0 ? 'warning' : 'success'}`}>
+            {getSystemFlagCount(activeSystem) > 0
+              ? `${activeSystem.markers.length} tests, ${getSystemFlagCount(activeSystem)} outside the lab's range`
+              : `${activeSystem.markers.length} tests, all within the lab's range`}
+          </span>
+        ) : (
+          <span className={`status-badge ${totalFlagged > 0 ? 'warning' : 'success'}`}>
+            {totalFlagged > 0 ? `${totalFlagged} markers need attention` : 'All markers within lab range'}
+          </span>
+        )}
+
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <div className="segmented" aria-label="Voice language">
+            <button
+              type="button"
+              className={speechLang === 'en-IN' ? 'active' : ''}
+              onClick={() => setSpeechLang('en-IN')}
+              style={{ padding: '3px 7px', fontSize: 11 }}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={speechLang === 'hi-IN' ? 'active' : ''}
+              onClick={() => setSpeechLang('hi-IN')}
+              style={{ padding: '3px 7px', fontSize: 11 }}
+            >
+              हिन्दी
+            </button>
+          </div>
+          <button
+            id="btn-read-aloud"
+            type="button"
+            className="btn"
+            style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+            onClick={handleReadAloud}
+            title="Read values aloud"
+          >
+            {isSpeaking ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            {isSpeaking ? 'Stop' : 'Listen'}
+          </button>
+        </div>
+      </div>
+
+      {/* Biomarker Range Sliders OR Flagged Overview */}
+      {!activeSystem ? (
+        <div className="markers-list">
+          {systems.filter((s) => getSystemFlagCount(s) > 0).length === 0 ? (
+            <div className="status-badge success" style={{ padding: '12px', borderRadius: '10px' }}>
+              Every marker in this report is within the lab&apos;s reference range.
+            </div>
+          ) : (
+            systems
+              .filter((s) => getSystemFlagCount(s) > 0)
+              .map((sys) => {
+                const flaggedMarkers = sys.markers.filter(isMarkerOutOfRange);
+                return (
+                  <button
+                    key={sys.id}
+                    type="button"
+                    className="overview-row"
+                    onClick={() => onSelectSystem(sys.id)}
+                  >
+                    <div>
+                      <div className="marker-name">{sys.name}</div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        {flaggedMarkers.map((m) => `${m.name}: ${m.value} ${m.unit}`).join(' · ')}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#d97706', whiteSpace: 'nowrap' }}>
+                      Inspect →
+                    </span>
+                  </button>
+                );
+              })
+          )}
+        </div>
+      ) : (
+        <div className="markers-list">
+          {activeSystem.markers.map((m) => {
+            const out = isMarkerOutOfRange(m);
+            const span = m.max - m.min || 1;
+            const visualMin = m.min - span * 0.25;
+            const visualMax = m.max + span * 0.25;
+            const pct = Math.max(4, Math.min(96, ((m.value - visualMin) / (visualMax - visualMin)) * 100));
+            const rangeLeft = ((m.min - visualMin) / (visualMax - visualMin)) * 100;
+            const rangeWidth = ((m.max - m.min) / (visualMax - visualMin)) * 100;
+
+            let rangeLabel = "Within the lab's range";
+            if (m.value < m.min) rangeLabel = "Below the lab's range";
+            if (m.value > m.max) rangeLabel = "Above the lab's range";
+
+            const delta = typeof m.prev === 'number' ? +(m.value - m.prev).toFixed(2) : null;
+
+            return (
+              <div key={m.name} className="marker-item">
+                <div className="marker-top">
+                  <div>
+                    <span className="marker-name">{m.name}</span>
+                    {delta !== null && delta !== 0 && (
+                      <span className="marker-delta">
+                        ({delta > 0 ? `↑ +${delta}` : `↓ ${delta}`} vs prev)
+                      </span>
+                    )}
+                  </div>
+                  <span className={`marker-value ${out ? 'flagged' : ''}`}>
+                    {m.value} {m.unit}
+                  </span>
+                </div>
+
+                <div className="range-track">
+                  <div className="range-safe" style={{ left: `${rangeLeft}%`, width: `${rangeWidth}%` }} />
+                  <div className={`range-dot ${out ? 'flagged' : ''}`} style={{ left: `${pct}%` }} />
+                </div>
+
+                <div className="marker-bottom">
+                  <span>
+                    Lab range {m.min} – {m.max}
+                  </span>
+                  <span className={out ? 'flagged-text' : ''}>{rangeLabel}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Guided Tour Controls */}
+      <div className="tour-nav">
+        <button
+          id="btn-tour-back"
+          type="button"
+          className="btn"
+          disabled={activeIdx === -1}
+          onClick={() => {
+            if (activeIdx <= 0) onSelectSystem(null);
+            else onSelectSystem(systems[activeIdx - 1].id);
+          }}
+        >
+          <ChevronLeft size={14} /> Back
+        </button>
+
+        <button id="btn-tour-autoplay" type="button" className="btn" onClick={onToggleAutoPlay}>
+          {isAutoPlaying ? <Pause size={14} /> : <Play size={14} />}
+          {isAutoPlaying ? 'Pause' : 'Play tour'}
+        </button>
+
+        <button
+          id="btn-tour-next"
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            if (activeIdx === -1) onSelectSystem(systems[0].id);
+            else if (activeIdx < systems.length - 1) onSelectSystem(systems[activeIdx + 1].id);
+            else onSelectSystem(null);
+          }}
+        >
+          {activeIdx === -1
+            ? `Start: ${systems[0]?.name}`
+            : activeIdx < systems.length - 1
+            ? `Next: ${systems[activeIdx + 1].name}`
+            : 'Finish tour'}
+          <ChevronRight size={14} />
+        </button>
+      </div>
+    </div>
+  );
+};
