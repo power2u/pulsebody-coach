@@ -135,7 +135,7 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
         targetClientId || null,
         clientName.trim() || selectedExisting?.name || 'New Client',
         subtitle.trim() || selectedExisting?.subtitle || 'Custom Lab Profile',
-        reportLabel.trim() || `Report ${new Date(reportDate || Date.now()).toLocaleDateString()}`,
+        reportLabel.trim() || `Report ${reportDate || new Date().toISOString().slice(0, 10)}`,
         reportDate || new Date().toISOString().slice(0, 10),
         effectiveSex,
         diet || selectedExisting?.diet || '',

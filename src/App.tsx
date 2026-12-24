@@ -17,6 +17,7 @@ import { AnatomyViewer3D } from './components/AnatomyViewer3D';
 import { BiomarkerPanel } from './components/BiomarkerPanel';
 import { CoachWorkspace } from './components/CoachWorkspace';
 import { ImportLabModal } from './components/ImportLabModal';
+import { MultiReportChart } from './components/MultiReportChart';
 import { ShareSummaryModal } from './components/ShareSummaryModal';
 import {
   auth,
@@ -600,9 +601,16 @@ export function App() {
               }}
             />
 
+            <MultiReportChart
+              client={currentClient}
+              activeSystemId={activeSystemId}
+            />
+
             {coachMode === 'coach' && (
               <CoachWorkspace
                 client={currentClient}
+                reportLabel={currentReport.label}
+                reportDate={currentReport.date}
                 systems={systems}
                 activeSystemId={activeSystemId}
                 selectedHabits={selectedHabits}

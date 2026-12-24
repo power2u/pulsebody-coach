@@ -858,13 +858,19 @@ textarea {
 
   .topbar-controls {
     width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
 
-  .topbar-controls > * {
-    flex: 1 1 auto;
+  .topbar-controls > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .topbar-controls .segmented {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 
   .timeline-bar {

@@ -282,12 +282,33 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
 
                 <div className="range-track">
                   <div className="range-safe" style={{ left: `${rangeLeft}%`, width: `${rangeWidth}%` }} />
+                  {typeof m.labMin === 'number' && typeof m.labMax === 'number' && (
+                    <div
+                      title={`Lab range: ${m.labMin}–${m.labMax} ${m.unit}`}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        bottom: 0,
+                        left: `${Math.max(0, Math.min(100, ((m.labMin - visualMin) / (visualMax - visualMin)) * 100))}%`,
+                        width: `${Math.max(2, Math.min(100, ((m.labMax - m.labMin) / (visualMax - visualMin)) * 100))}%`,
+                        borderLeft: '2px dashed #14453d',
+                        borderRight: '2px dashed #14453d',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
                   <div className={`range-dot ${out ? 'flagged' : ''}`} style={{ left: `${pct}%` }} />
                 </div>
 
-                <div className="marker-bottom">
+                <div className="marker-bottom" style={{ flexWrap: 'wrap', gap: 4 }}>
                   <span>
-                    Lab range {m.min} – {m.max}
+                    Standard: <strong className="font-mono-num">{m.min}–{m.max}</strong>
+                    {m.guideline ? ` (${m.guideline})` : ''}
+                    {typeof m.labMin === 'number' && typeof m.labMax === 'number' && (
+                      <>
+                        {' · '}Lab: <strong className="font-mono-num">{m.labMin}–{m.labMax}</strong>
+                      </>
+                    )}
                   </span>
                   <span className={out ? 'flagged-text' : ''}>{rangeLabel}</span>
                 </div>

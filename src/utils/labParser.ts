@@ -111,15 +111,15 @@ function formatIsoDate(year: number, month: number, day: number): string | null 
 }
 
 function parseDateSnippet(text: string): string | null {
-  // 1. YYYY-MM-DD or YYYY/MM/DD
-  const isoMatch = text.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/);
+  // 1. YYYY-MM-DD or YYYY/MM/DD or YYYY.MM.DD
+  const isoMatch = text.match(/\b(20\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b/);
   if (isoMatch) {
     return formatIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
   }
 
-  // 2. DD MMM YYYY / DD-MMM-YYYY / DD MMMM, YYYY (or 2-digit year)
+  // 2. DD MMM YYYY / DD-MMM-YYYY / DD/MMM/YYYY / DD MMMM, YYYY (or 2-digit year)
   const dmyWordMatch = text.match(
-    /\b(0?[1-9]|[12]\d|3[01])[\s,-]+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[,\s-]+(20\d{2}|\d{2})\b/i
+    /\b(0?[1-9]|[12]\d|3[01])[\s,/-]+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[,\s/-]+(20\d{2}|\d{2})\b/i
   );
   if (dmyWordMatch) {
     const day = Number(dmyWordMatch[1]);
@@ -160,21 +160,28 @@ function parseDateSnippet(text: string): string | null {
 
 /**
  * Extracts a likely report/collection date (YYYY-MM-DD) from lab PDF or pasted text,
- * prioritizing labeled date fields such as Report Date, Reported On, or Collected On.
+ * prioritizing labeled date fields while ignoring DOB / birth dates.
  */
 export function extractReportDateFromText(rawText: string): string | null {
   if (!rawText.trim()) return null;
 
+  // Strip DOB / Date of Birth segments so they are never mistaken for report date
+  const withoutDob = rawText.replace(
+    /(?:d\.?o\.?b\.?|date\s*of\s*birth|birth\s*date)\s*[:\-]?\s*[^\n,;]{0,30}/gi,
+    ' '
+  );
+
   const labeledRx =
-    /(?:report(?:ed)?\s*(?:date|on)|sample\s*collected(?:\s*on)?|collection\s*date|collected\s*(?:on|at)|registered\s*(?:on|date)|test\s*date|bill\s*date|date\s*of\s*report|date)\s*[:\-]?\s*([^\n]{6,40})/gi;
+    /(?:report(?:ed)?\s*(?:date|on|time)|sample\s*(?:collected|drawn|date)(?:\s*on)?|collection\s*(?:date|on)|collected\s*(?:on|at)|registered\s*(?:on|date)|reg\.?\s*date|receiving\s*date|received\s*(?:on|at)|visit\s*date|order\s*date|test\s*date|bill\s*date|printed\s*(?:on|date)|date\s*of\s*report|date)\s*[:\-]?\s*([\s\S]{4,60})/gi;
 
   let match: RegExpExecArray | null;
-  while ((match = labeledRx.exec(rawText)) !== null) {
-    const parsed = parseDateSnippet(match[1]);
+  while ((match = labeledRx.exec(withoutDob)) !== null) {
+    const snippet = match[1].split('\n').slice(0, 2).join(' ');
+    const parsed = parseDateSnippet(snippet);
     if (parsed) return parsed;
   }
 
-  return parseDateSnippet(rawText);
+  return parseDateSnippet(withoutDob);
 }
 
 interface UnitConversion {
@@ -387,6 +394,28 @@ function extractMarkerValueFromLine(
   return null;
 }
 
+function extractLabRangeFromLine(line: string): { labMin: number; labMax: number } | null {
+  const cleaned = line
+    .replace(/\b20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b/g, ' ')
+    .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.](?:20\d{2}|\d{2})\b/g, ' ');
+  const rangeMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)/);
+  if (rangeMatch) {
+    const a = parseFloat(rangeMatch[1]);
+    const b = parseFloat(rangeMatch[2]);
+    if (!Number.isNaN(a) && !Number.isNaN(b) && b > a) {
+      return { labMin: a, labMax: b };
+    }
+  }
+  const upperMatch = cleaned.match(/(?:<|<=|up\s*to)\s*(\d+(?:\.\d+)?)/i);
+  if (upperMatch) {
+    const b = parseFloat(upperMatch[1]);
+    if (!Number.isNaN(b) && b > 0) {
+      return { labMin: 0, labMax: b };
+    }
+  }
+  return null;
+}
+
 export function parseLabText(rawText: string, refSex: 'female' | 'male' | '' = ''): BodySystem[] {
   const lines = rawText.split(/[\n,;]+/).map((l) => l.trim()).filter(Boolean);
   const grouped = new Map<SystemId, Biomarker[]>();
@@ -399,14 +428,28 @@ export function parseLabText(rawText: string, refSex: 'female' | 'male' | '' = '
         const { rawVal, rawUnit } = extracted;
 
         let standardizedVal = rawVal;
+        let activeConv: UnitConversion | undefined;
         if (rule.conversions) {
           for (const conv of rule.conversions) {
             if (conv.pattern.test(line)) {
               standardizedVal = roundSmart(conv.convert(rawVal));
+              activeConv = conv;
               break;
             }
           }
         }
+
+        const rawRange = extractLabRangeFromLine(line);
+        const labMin = rawRange
+          ? activeConv
+            ? roundSmart(activeConv.convert(rawRange.labMin))
+            : rawRange.labMin
+          : undefined;
+        const labMax = rawRange
+          ? activeConv
+            ? roundSmart(activeConv.convert(rawRange.labMax))
+            : rawRange.labMax
+          : undefined;
 
         const useMale = refSex === 'male';
         const min = useMale && rule.maleMin !== undefined ? rule.maleMin : rule.min;
@@ -420,6 +463,7 @@ export function parseLabText(rawText: string, refSex: 'female' | 'male' | '' = '
             unit: rule.unit,
             min,
             max,
+            ...(labMin !== undefined && labMax !== undefined ? { labMin, labMax } : {}),
             inputDisplay: rawUnit ? `${rawVal} ${rawUnit}` : `${rawVal} ${rule.unit}`,
             guideline: rule.guideline
           });

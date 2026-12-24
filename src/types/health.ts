@@ -15,6 +15,8 @@ export interface Biomarker {
   unit: string;
   min: number;
   max: number;
+  labMin?: number;
+  labMax?: number;
   prev?: number;
   inputDisplay?: string;
   guideline?: string;

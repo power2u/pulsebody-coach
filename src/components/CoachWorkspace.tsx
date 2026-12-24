@@ -1,11 +1,14 @@
-import React from 'react';
-import { Sparkles, CheckSquare, Pill, TrendingUp, GitCompareArrows, HeartPulse, Utensils } from 'lucide-react';
+import React, { useState } from 'react';
+import { Sparkles, CheckSquare, Pill, TrendingUp, GitCompareArrows, HeartPulse, Utensils, Bot, KeyRound } from 'lucide-react';
 import { getSystemFlagCount, isMarkerOutOfRange, type BodySystem, type ClientProfile, type SystemId } from '../types/health';
 import { deduceMultiReportChanges } from '../utils/reportComparison';
 import { analyzeClinicalProfile } from '../utils/clinicalAnalysis';
+import { generateGeminiClinicalSummary, getSavedGeminiKey, saveGeminiKey } from '../utils/geminiClient';
 
 interface CoachWorkspaceProps {
   client: ClientProfile;
+  reportLabel: string;
+  reportDate: string;
   systems: BodySystem[];
   activeSystemId: SystemId | null;
   selectedHabits: Set<string>;
@@ -16,6 +19,8 @@ interface CoachWorkspaceProps {
 
 export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
   client,
+  reportLabel,
+  reportDate,
   systems,
   activeSystemId,
   selectedHabits,
@@ -23,12 +28,43 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
   onToggleHabit,
   onChangeNote
 }) => {
+  const [geminiKey, setGeminiKey] = useState(() => getSavedGeminiKey());
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [aiSummary, setAiSummary] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState('');
+
   const focusSystem =
     systems.find((s) => s.id === activeSystemId) ||
     systems.find((s) => getSystemFlagCount(s) > 0) ||
     systems[0];
 
   if (!focusSystem) return null;
+
+  const handleGenerateAi = async () => {
+    if (!geminiKey.trim()) {
+      setShowKeyInput(true);
+      setAiError('Enter your free Google AI Studio Gemini API key to generate AI insights.');
+      return;
+    }
+    setAiError('');
+    setAiLoading(true);
+    try {
+      saveGeminiKey(geminiKey);
+      const text = await generateGeminiClinicalSummary(
+        geminiKey,
+        client,
+        systems,
+        reportLabel,
+        reportDate
+      );
+      setAiSummary(text);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Failed to generate AI summary.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   const clinical = analyzeClinicalProfile(client, systems);
 
@@ -83,6 +119,90 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
           </p>
         </div>
         <span className="tag-pill">{clientSelectedCount} selected</span>
+      </div>
+
+      {/* Gemini Free-Tier AI Intelligence */}
+      <div
+        style={{
+          padding: '10px 12px',
+          borderRadius: '10px',
+          background: 'var(--bg-surface-subtle)',
+          border: '1px solid var(--border-subtle)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 8,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '12.5px', fontWeight: 700 }}>
+            <Bot size={14} color="var(--accent-primary)" />
+            AI Clinical Intelligence (Gemini Free Tier)
+          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ height: 28, fontSize: 11.5, padding: '0 8px' }}
+              onClick={() => setShowKeyInput((v) => !v)}
+              title="Set Gemini API Key"
+            >
+              <KeyRound size={12} /> {geminiKey ? 'Key Set' : 'API Key'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ height: 28, fontSize: 11.5, padding: '0 10px' }}
+              onClick={handleGenerateAi}
+              disabled={aiLoading}
+            >
+              <Sparkles size={12} /> {aiLoading ? 'Analyzing…' : 'Analyze with AI'}
+            </button>
+          </div>
+        </div>
+
+        {showKeyInput && (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input
+              type="password"
+              className="coach-textarea"
+              placeholder="Paste free Gemini API key (aistudio.google.com)…"
+              value={geminiKey}
+              onChange={(e) => setGeminiKey(e.target.value)}
+              style={{ flex: 1, minWidth: 180 }}
+            />
+            <button
+              type="button"
+              className="btn"
+              style={{ height: 32, fontSize: 11.5 }}
+              onClick={() => {
+                saveGeminiKey(geminiKey);
+                setShowKeyInput(false);
+                setAiError('');
+              }}
+            >
+              Save Key
+            </button>
+          </div>
+        )}
+
+        {aiError && <div style={{ color: '#b85627', fontSize: '11.5px' }}>{aiError}</div>}
+
+        {aiSummary && (
+          <div
+            style={{
+              padding: '8px 10px',
+              borderRadius: '8px',
+              background: '#ffffff',
+              border: '1px solid var(--border-subtle)',
+              fontSize: '12px',
+              lineHeight: 1.5,
+              whiteSpace: 'pre-wrap',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {aiSummary}
+          </div>
+        )}
       </div>
 
       {/* Medications, Diet & Allergies Strip */}
