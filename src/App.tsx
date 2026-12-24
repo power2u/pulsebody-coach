@@ -522,44 +522,42 @@ export function App() {
         </div>
       )}
 
-      {currentClient && (
+      {currentClient && currentReport && (
         <div className="timeline-bar">
-          <div className="report-pills">
-            {currentClient.reports.map((rep, idx) => (
-              <div
-                key={rep.id}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
-              >
-                <button
-                  type="button"
-                  className={`report-pill ${idx === safeReportIdx ? 'active' : ''}`}
-                  onClick={() => {
-                    setIsAutoPlaying(false);
-                    setReportIdx(idx);
-                    setActiveSystemId(null);
-                  }}
-                >
-                  {rep.label}
-                </button>
-                <button
-                  type="button"
-                  title={`Delete ${rep.label}`}
-                  aria-label={`Delete ${rep.label}`}
-                  onClick={() => handleDeleteReport(currentClient, idx)}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#dc2626',
-                    padding: '2px 4px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
+          <div className="report-selector-group">
+            <label htmlFor="report-selector" className="report-selector-label">
+              Report ({safeReportIdx + 1}/{currentClient.reports.length})
+            </label>
+            <select
+              id="report-selector"
+              aria-label="Select lab report"
+              className="select-input report-select"
+              value={safeReportIdx}
+              onChange={(e) => {
+                setIsAutoPlaying(false);
+                setReportIdx(Number(e.target.value));
+                setActiveSystemId(null);
+              }}
+            >
+              {currentClient.reports.map((rep, idx) => {
+                const count = rep.systems.reduce((sum, s) => sum + s.markers.length, 0);
+                return (
+                  <option key={rep.id} value={idx}>
+                    {rep.label} · {rep.date} ({count} {count === 1 ? 'test' : 'tests'})
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              className="btn"
+              title={`Delete ${currentReport.label}`}
+              aria-label={`Delete ${currentReport.label}`}
+              onClick={() => handleDeleteReport(currentClient, safeReportIdx)}
+              style={{ padding: '0 8px', color: '#dc2626', height: 34 }}
+            >
+              <Trash2 size={13} />
+            </button>
           </div>
 
           <div className="legend-row">

@@ -3,15 +3,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { RotateCw, Layers, Maximize2, Play } from 'lucide-react';
-import { getSystemFlagCount, isMarkerOutOfRange, type BodySystem, type SystemId } from '../types/health';
+import { RotateCw, Layers, Maximize2 } from 'lucide-react';
+import { getSystemFlagCount, type BodySystem, type SystemId } from '../types/health';
 
 interface AnatomyViewer3DProps {
   systems: BodySystem[];
   activeSystemId: SystemId | null;
   layerMode: 'all' | 'flagged';
   onSelectSystem: (id: SystemId | null) => void;
-  onStartTour: () => void;
+  onStartTour?: () => void;
   onToggleLayer: (mode: 'all' | 'flagged') => void;
 }
 
@@ -59,7 +59,6 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
   activeSystemId,
   layerMode,
   onSelectSystem,
-  onStartTour,
   onToggleLayer
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -393,7 +392,6 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
     };
   }, []);
 
-  const activeSystem = systems.find((s) => s.id === activeSystemId) || null;
   const visibleOverviewSystems = systems.filter((s) => layerMode === 'all' || getSystemFlagCount(s) > 0);
 
   return (
@@ -433,15 +431,15 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
             className="stage-btn"
             onClick={() => onSelectSystem(null)}
           >
-            <Maximize2 size={14} /> Whole body
+            <Maximize2 size={14} /> Reset View
           </button>
         )}
       </div>
 
       <div className="stage-viewport">
         {webglError ? (
-          <div style={{ padding: '32px', textAlign: 'center', color: '#cbd5e1' }}>
-            3D WebGL context unavailable in this browser. Use the system list on the right to explore all biomarkers.
+          <div style={{ padding: '32px', textAlign: 'center', color: '#e6efea' }}>
+            3D WebGL context unavailable in this browser. Select any body system below to inspect biomarkers.
           </div>
         ) : (
           <div ref={mountRef} style={{ width: '100%', height: '100%', cursor: 'grab' }} />
@@ -455,8 +453,8 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              background: 'rgba(7, 25, 54, 0.65)',
-              color: '#e2e8f0',
+              background: 'rgba(15, 36, 31, 0.72)',
+              color: '#f6f4ef',
               fontSize: '13px',
               fontWeight: 500,
               zIndex: 10
@@ -465,61 +463,31 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
             {loadProgress}
           </div>
         )}
-
-        {/* Floating Callout Labels */}
-        <div className="callout-layer">
-          {!activeSystem
-            ? visibleOverviewSystems.map((sys, idx) => {
-                const isLeft = idx % 2 === 0;
-                const row = Math.floor(idx / 2);
-                const topPct = 14 + row * 19;
-                const leftPct = isLeft ? 16 : 84;
-                const flags = getSystemFlagCount(sys);
-                return (
-                  <button
-                    key={sys.id}
-                    type="button"
-                    className={`callout-card ${flags > 0 ? 'flagged' : ''}`}
-                    style={{ top: `${topPct}%`, left: `${leftPct}%` }}
-                    onClick={() => onSelectSystem(sys.id)}
-                  >
-                    <div className="callout-title">{sys.name}</div>
-                    <div className="callout-sub">
-                      {sys.markers.length} {sys.markers.length === 1 ? 'test' : 'tests'}
-                      {flags > 0 ? ` · ${flags} flagged` : ''}
-                    </div>
-                  </button>
-                );
-              })
-            : activeSystem.markers.slice(0, 4).map((m, idx) => {
-                const isLeft = idx % 2 === 0;
-                const row = Math.floor(idx / 2);
-                const topPct = 24 + row * 34;
-                const leftPct = isLeft ? 20 : 80;
-                const out = isMarkerOutOfRange(m);
-                return (
-                  <div
-                    key={m.name}
-                    className={`callout-card ${out ? 'flagged' : ''}`}
-                    style={{ top: `${topPct}%`, left: `${leftPct}%`, pointerEvents: 'none' }}
-                  >
-                    <div className="callout-title">{m.name}</div>
-                    <div className="callout-sub">
-                      {m.value} {m.unit}
-                    </div>
-                  </div>
-                );
-              })}
-        </div>
       </div>
 
-      <div className="stage-footer">
-        <span className="stage-hint">
-          3D anatomy: Z-Anatomy (CC BY-SA 4.0), BodyParts3D © DBCLS (CC BY-SA 2.1 JP)
-        </span>
-        <button id="btn-start-tour" type="button" className="btn btn-primary" onClick={onStartTour}>
-          <Play size={14} /> Start the tour
-        </button>
+      {/* Clean Organ & Systems Quick-Jump Strip */}
+      <div className="stage-systems-strip" aria-label="Body systems">
+        {visibleOverviewSystems.map((sys) => {
+          const flags = getSystemFlagCount(sys);
+          const isSelected = activeSystemId === sys.id;
+          return (
+            <button
+              key={sys.id}
+              type="button"
+              className={`stage-sys-pill ${isSelected ? 'active' : ''} ${flags > 0 ? 'flagged' : ''}`}
+              onClick={() => onSelectSystem(isSelected ? null : sys.id)}
+            >
+              <span
+                className="legend-dot"
+                style={{ background: flags > 0 ? '#e07a47' : '#34d399' }}
+              />
+              <span>{sys.name}</span>
+              <span className="stage-sys-count">
+                {flags > 0 ? `${flags} flagged` : `${sys.markers.length}`}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );

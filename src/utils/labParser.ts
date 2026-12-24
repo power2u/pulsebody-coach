@@ -350,6 +350,43 @@ function roundSmart(val: number): number {
   return Math.round(val * 100) / 100;
 }
 
+function extractMarkerValueFromLine(
+  line: string,
+  rule: MarkerRule
+): { rawVal: number; rawUnit: string } | null {
+  // Remove dates, times, and reference ranges (e.g. 0.7 - 1.3 or 2021-12-24) so they aren't mistaken for results
+  const cleaned = line
+    .replace(/\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b/g, ' ')
+    .replace(/\b\d{1,2}[-/]\d{1,2}[-/](?:20\d{2}|\d{2})\b/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ')
+    .replace(/\(\s*\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?\s*\)/g, ' ')
+    .replace(/\b\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?\b/g, ' ');
+
+  // 1. Prioritize a number immediately followed by a recognized lab unit
+  const unitRx =
+    /(\d+(?:\.\d+)?)\s*(mg\/dL|g\/dL|g\/L|mmol\/mol|mmol\/L|[uµ]mol\/L|nmol\/L|pmol\/L|[uµm]IU\/mL|mIU\/L|ng\/mL|ng\/dL|pg\/mL|[uµ]g\/dL|[uµ]g\/L|IU\/mL|IU\/L|U\/L|mEq\/L|mm\/hr|mg\/L|mL\/min|fL|pg|M\/[uµ]L|K\/[uµ]L|%)/i;
+  const unitMatch = cleaned.match(unitRx);
+  if (unitMatch) {
+    const rawVal = parseFloat(unitMatch[1]);
+    if (!Number.isNaN(rawVal)) {
+      return { rawVal, rawUnit: unitMatch[2].trim() };
+    }
+  }
+
+  // 2. Fallback: find numbers after the matched keyword, skipping 4-digit years (2000-2035)
+  const candidates = Array.from(cleaned.matchAll(/(\d+(?:\.\d+)?)/g));
+  for (const m of candidates) {
+    const val = parseFloat(m[1]);
+    if (Number.isNaN(val)) continue;
+    if (Number.isInteger(val) && val >= 1990 && val <= 2035 && rule.max < 500) {
+      continue;
+    }
+    return { rawVal: val, rawUnit: '' };
+  }
+
+  return null;
+}
+
 export function parseLabText(rawText: string, refSex: 'female' | 'male' | '' = ''): BodySystem[] {
   const lines = rawText.split(/[\n,;]+/).map((l) => l.trim()).filter(Boolean);
   const grouped = new Map<SystemId, Biomarker[]>();
@@ -357,11 +394,9 @@ export function parseLabText(rawText: string, refSex: 'female' | 'male' | '' = '
   for (const line of lines) {
     for (const rule of MARKER_RULES) {
       if (rule.patterns.some((rx) => rx.test(line))) {
-        const numMatch = line.match(/(?:[:=\s])(\d+(?:\.\d+)?)(?:\s*([a-zA-Zµ%/]+))?/) || line.match(/(\d+(?:\.\d+)?)(?:\s*([a-zA-Zµ%/]+))?/);
-        if (!numMatch) break;
-        const rawVal = parseFloat(numMatch[1]);
-        if (Number.isNaN(rawVal)) break;
-        const rawUnit = numMatch[2] ? numMatch[2].trim() : '';
+        const extracted = extractMarkerValueFromLine(line, rule);
+        if (!extracted) break;
+        const { rawVal, rawUnit } = extracted;
 
         let standardizedVal = rawVal;
         if (rule.conversions) {

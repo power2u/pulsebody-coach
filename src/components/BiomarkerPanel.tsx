@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, BookOpen, Activity, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, BookOpen, Activity, Volume2, VolumeX } from 'lucide-react';
 import { getSystemFlagCount, isMarkerOutOfRange, type BodySystem, type SystemId } from '../types/health';
 
 interface BiomarkerPanelProps {
   systems: BodySystem[];
   activeSystemId: SystemId | null;
   reportTab: 'report' | 'learn';
-  isAutoPlaying: boolean;
+  isAutoPlaying?: boolean;
   onChangeTab: (tab: 'report' | 'learn') => void;
   onSelectSystem: (id: SystemId | null) => void;
-  onToggleAutoPlay: () => void;
+  onToggleAutoPlay?: () => void;
 }
 
 const HINDI_SYSTEM_NAMES: Record<SystemId, string> = {
@@ -28,10 +28,8 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
   systems,
   activeSystemId,
   reportTab,
-  isAutoPlaying,
   onChangeTab,
-  onSelectSystem,
-  onToggleAutoPlay
+  onSelectSystem
 }) => {
   const [speechLang, setSpeechLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -101,33 +99,41 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
 
   return (
     <div className="panel-card">
-      {/* Segmented Tour Progress */}
-      <div
-        className="tour-progress"
-        style={{ gridTemplateColumns: `repeat(${systems.length}, minmax(0, 1fr))` }}
-      >
-        {systems.map((sys, idx) => {
-          const isActive = idx === activeIdx;
-          const isPassed = activeIdx >= 0 && idx < activeIdx;
+      {/* System Quick-Select Chips */}
+      <div className="system-chip-row" role="tablist" aria-label="Filter by body system">
+        <button
+          type="button"
+          className={`system-chip ${!activeSystem ? 'active' : ''}`}
+          onClick={() => onSelectSystem(null)}
+        >
+          All ({systems.length})
+        </button>
+        {systems.map((sys) => {
+          const isActive = sys.id === activeSystemId;
+          const flags = getSystemFlagCount(sys);
           return (
             <button
               key={sys.id}
               type="button"
-              title={sys.name}
-              className={`tour-seg ${isActive ? 'active' : isPassed ? 'passed' : ''}`}
+              className={`system-chip ${isActive ? 'active' : ''} ${flags > 0 ? 'flagged' : ''}`}
               onClick={() => onSelectSystem(sys.id)}
-            />
+            >
+              {sys.name}
+              {flags > 0 ? ` (${flags})` : ''}
+            </button>
           );
         })}
       </div>
 
-      {/* Header & My report / Learn toggle */}
+      {/* Header & Results / Context toggle */}
       <div className="panel-header">
         <div>
           <div className="panel-title-row">
-            <h2>{activeSystem ? activeSystem.name : 'Report Overview'}</h2>
+            <h2>{activeSystem ? activeSystem.name : 'Biomarker Overview'}</h2>
             <span className="step-counter">
-              {activeSystem ? `${activeIdx + 1} of ${systems.length}` : `${systems.length} body parts`}
+              {activeSystem
+                ? `${activeSystem.markers.length} ${activeSystem.markers.length === 1 ? 'test' : 'tests'}`
+                : `${systems.length} systems`}
             </span>
           </div>
           <p className="panel-desc">
@@ -135,11 +141,11 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
               ? reportTab === 'learn'
                 ? activeSystem.learnMore
                 : activeSystem.shortDesc
-              : `${totalTests} tests in ${systems.length} body parts, ${totalFlagged} outside the lab's range.`}
+              : `${totalTests} ${totalTests === 1 ? 'test' : 'tests'} across ${systems.length} systems · ${totalFlagged} outside reference range.`}
           </p>
         </div>
 
-        <div className="segmented" role="tablist" aria-label="Report or Learn mode">
+        <div className="segmented" role="tablist" aria-label="Results or Clinical Context">
           <button
             id="tab-my-report"
             type="button"
@@ -147,7 +153,7 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
             onClick={() => onChangeTab('report')}
           >
             <Activity size={12} style={{ display: 'inline', marginRight: 4 }} />
-            My report
+            Results
           </button>
           <button
             id="tab-learn"
@@ -156,7 +162,7 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
             onClick={() => onChangeTab('learn')}
           >
             <BookOpen size={12} style={{ display: 'inline', marginRight: 4 }} />
-            Learn
+            Context
           </button>
         </div>
       </div>
@@ -166,12 +172,12 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
         {activeSystem ? (
           <span className={`status-badge ${getSystemFlagCount(activeSystem) > 0 ? 'warning' : 'success'}`}>
             {getSystemFlagCount(activeSystem) > 0
-              ? `${activeSystem.markers.length} tests, ${getSystemFlagCount(activeSystem)} outside the lab's range`
-              : `${activeSystem.markers.length} tests, all within the lab's range`}
+              ? `${activeSystem.markers.length} ${activeSystem.markers.length === 1 ? 'test' : 'tests'}, ${getSystemFlagCount(activeSystem)} outside range`
+              : `${activeSystem.markers.length} ${activeSystem.markers.length === 1 ? 'test' : 'tests'}, all in range`}
           </span>
         ) : (
           <span className={`status-badge ${totalFlagged > 0 ? 'warning' : 'success'}`}>
-            {totalFlagged > 0 ? `${totalFlagged} markers need attention` : 'All markers within lab range'}
+            {totalFlagged > 0 ? `${totalFlagged} ${totalFlagged === 1 ? 'marker needs' : 'markers need'} attention` : 'All markers within lab range'}
           </span>
         )}
 
@@ -269,7 +275,7 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
                       </span>
                     )}
                   </div>
-                  <span className={`marker-value ${out ? 'flagged' : ''}`}>
+                  <span className={`marker-value font-mono-num ${out ? 'flagged' : ''}`}>
                     {m.value} {m.unit}
                   </span>
                 </div>
@@ -291,7 +297,7 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
         </div>
       )}
 
-      {/* Guided Tour Controls */}
+      {/* System Navigation */}
       <div className="tour-nav">
         <button
           id="btn-tour-back"
@@ -303,13 +309,14 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
             else onSelectSystem(systems[activeIdx - 1].id);
           }}
         >
-          <ChevronLeft size={14} /> Back
+          <ChevronLeft size={14} /> Previous
         </button>
 
-        <button id="btn-tour-autoplay" type="button" className="btn" onClick={onToggleAutoPlay}>
-          {isAutoPlaying ? <Pause size={14} /> : <Play size={14} />}
-          {isAutoPlaying ? 'Pause' : 'Play tour'}
-        </button>
+        {activeIdx !== -1 && (
+          <button type="button" className="btn" onClick={() => onSelectSystem(null)}>
+            Overview
+          </button>
+        )}
 
         <button
           id="btn-tour-next"
@@ -322,10 +329,10 @@ export const BiomarkerPanel: React.FC<BiomarkerPanelProps> = ({
           }}
         >
           {activeIdx === -1
-            ? `Start: ${systems[0]?.name}`
+            ? `Inspect ${systems[0]?.name}`
             : activeIdx < systems.length - 1
-            ? `Next: ${systems[activeIdx + 1].name}`
-            : 'Finish tour'}
+            ? `${systems[activeIdx + 1].name}`
+            : 'All Systems'}
           <ChevronRight size={14} />
         </button>
       </div>
