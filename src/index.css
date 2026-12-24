@@ -896,3 +896,25 @@ textarea {
     padding: 14px;
   }
 }
+
+/* Prevent CSS Grid / flex children from expanding mobile viewport width */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.app-shell,
+.workspace-grid,
+.workspace-grid > *,
+.right-col,
+.stage-card,
+.panel-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.system-chip-row {
+  max-width: 100%;
+}

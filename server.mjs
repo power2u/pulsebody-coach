@@ -48,6 +48,10 @@ const server = http.createServer((req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const isHashedAsset = filePath.includes(`${path.sep}assets${path.sep}`);
+    const cacheControl = isHashedAsset
+      ? 'public, max-age=31536000, immutable'
+      : 'no-cache, no-store, must-revalidate';
 
     fs.readFile(filePath, (readErr, data) => {
       if (readErr) {
@@ -55,7 +59,10 @@ const server = http.createServer((req, res) => {
         res.end('Internal Server Error');
         return;
       }
-      res.writeHead(200, { 'Content-Type': contentType });
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Cache-Control': cacheControl,
+      });
       res.end(data);
     });
   });
