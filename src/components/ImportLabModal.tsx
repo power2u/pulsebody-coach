@@ -85,6 +85,7 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setError('');
 
@@ -97,8 +98,14 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
         } else {
           applyExtractedText(extracted, true);
         }
-      } catch {
-        setError('Could not read this PDF. Please paste the lab text below.');
+      } catch (err: unknown) {
+        const name = (err as { name?: string })?.name || '';
+        const msg = err instanceof Error ? err.message : '';
+        if (name === 'PasswordException' || msg.toLowerCase().includes('password')) {
+          setError('This PDF is password-protected. Unlock it first or paste the lab values below.');
+        } else {
+          setError(`Could not read this PDF${msg ? ` (${msg})` : ''}. Please paste the lab text below.`);
+        }
       } finally {
         setIsParsingPdf(false);
       }

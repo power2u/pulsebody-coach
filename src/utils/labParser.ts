@@ -5,17 +5,76 @@ import { SYSTEM_TEMPLATES } from '../data/clients';
 pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
 export async function extractTextFromPdf(file: File): Promise<string> {
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const rawBuffer = await file.arrayBuffer();
+
+  const loadPdf = async (useWorker: boolean) => {
+    const bytes = new Uint8Array(rawBuffer.slice(0));
+    const loadingTask = pdfjsLib.getDocument({
+      data: bytes,
+      ...(useWorker ? {} : { disableWorker: true }),
+    } as Parameters<typeof pdfjsLib.getDocument>[0]);
+
+    const timeoutMs = useWorker ? 12000 : 15000;
+    return await Promise.race([
+      loadingTask.promise,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => {
+          void loadingTask.destroy();
+          reject(new Error('PDF loading timed out'));
+        }, timeoutMs)
+      ),
+    ]);
+  };
+
+  let pdf;
+  try {
+    pdf = await loadPdf(true);
+  } catch (err: unknown) {
+    const name = (err as { name?: string })?.name || '';
+    if (name === 'PasswordException') {
+      throw err;
+    }
+    // Retry in-thread without Web Worker in case mobile browser blocked/stalled worker
+    pdf = await loadPdf(false);
+  }
+
   const pages: string[] = [];
 
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    const strings = content.items
-      .map((item) => ('str' in item ? item.str : ''))
-      .filter(Boolean);
-    pages.push(strings.join(' '));
+    const lines: string[] = [];
+    let currentLine: string[] = [];
+    let lastY: number | null = null;
+
+    for (const item of content.items) {
+      if (!('str' in item)) continue;
+      const text = item.str;
+      const y = Array.isArray(item.transform) ? item.transform[5] : null;
+
+      if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+        if (currentLine.length > 0) {
+          lines.push(currentLine.join(' ').trim());
+          currentLine = [];
+        }
+      }
+      if (text.trim()) {
+        currentLine.push(text.trim());
+      }
+      if (y !== null) {
+        lastY = y;
+      }
+      if ('hasEOL' in item && item.hasEOL && currentLine.length > 0) {
+        lines.push(currentLine.join(' ').trim());
+        currentLine = [];
+        lastY = null;
+      }
+    }
+
+    if (currentLine.length > 0) {
+      lines.push(currentLine.join(' ').trim());
+    }
+    pages.push(lines.filter(Boolean).join('\n'));
   }
 
   return pages.join('\n');
