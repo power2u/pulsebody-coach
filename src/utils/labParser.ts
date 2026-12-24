@@ -21,6 +21,103 @@ export async function extractTextFromPdf(file: File): Promise<string> {
   return pages.join('\n');
 }
 
+const MONTH_MAP: Record<string, number> = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12,
+};
+
+function formatIsoDate(year: number, month: number, day: number): string | null {
+  if (year < 2000 || year > 2035 || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function parseDateSnippet(text: string): string | null {
+  // 1. YYYY-MM-DD or YYYY/MM/DD
+  const isoMatch = text.match(/\b(20\d{2})[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/);
+  if (isoMatch) {
+    return formatIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+  }
+
+  // 2. DD MMM YYYY / DD-MMM-YYYY / DD MMMM, YYYY (or 2-digit year)
+  const dmyWordMatch = text.match(
+    /\b(0?[1-9]|[12]\d|3[01])[\s,-]+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)[,\s-]+(20\d{2}|\d{2})\b/i
+  );
+  if (dmyWordMatch) {
+    const day = Number(dmyWordMatch[1]);
+    const month = MONTH_MAP[dmyWordMatch[2].toLowerCase()];
+    const rawYear = Number(dmyWordMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    if (month) return formatIsoDate(year, month, day);
+  }
+
+  // 3. MMM DD, YYYY
+  const mdyWordMatch = text.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?[,\s]+(20\d{2}|\d{2})\b/i
+  );
+  if (mdyWordMatch) {
+    const month = MONTH_MAP[mdyWordMatch[1].toLowerCase()];
+    const day = Number(mdyWordMatch[2]);
+    const rawYear = Number(mdyWordMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    if (month) return formatIsoDate(year, month, day);
+  }
+
+  // 4. DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (and 2-digit year)
+  const numericMatch = text.match(/\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2}|\d{2})\b/);
+  if (numericMatch) {
+    const a = Number(numericMatch[1]);
+    const b = Number(numericMatch[2]);
+    const rawYear = Number(numericMatch[3]);
+    const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+    // Prefer DD/MM/YYYY; fall back to MM/DD/YYYY if b > 12 and a <= 12
+    if (b > 12 && a <= 12) {
+      return formatIsoDate(year, a, b);
+    }
+    return formatIsoDate(year, b, a);
+  }
+
+  return null;
+}
+
+/**
+ * Extracts a likely report/collection date (YYYY-MM-DD) from lab PDF or pasted text,
+ * prioritizing labeled date fields such as Report Date, Reported On, or Collected On.
+ */
+export function extractReportDateFromText(rawText: string): string | null {
+  if (!rawText.trim()) return null;
+
+  const labeledRx =
+    /(?:report(?:ed)?\s*(?:date|on)|sample\s*collected(?:\s*on)?|collection\s*date|collected\s*(?:on|at)|registered\s*(?:on|date)|test\s*date|bill\s*date|date\s*of\s*report|date)\s*[:\-]?\s*([^\n]{6,40})/gi;
+
+  let match: RegExpExecArray | null;
+  while ((match = labeledRx.exec(rawText)) !== null) {
+    const parsed = parseDateSnippet(match[1]);
+    if (parsed) return parsed;
+  }
+
+  return parseDateSnippet(rawText);
+}
+
 interface UnitConversion {
   pattern: RegExp;
   convert: (val: number) => number;

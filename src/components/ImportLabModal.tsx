@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Upload, FileText, X, CheckCircle2, ArrowLeftRight } from 'lucide-react';
-import { extractTextFromPdf, parseLabText } from '../utils/labParser';
+import { extractReportDateFromText, extractTextFromPdf, parseLabText } from '../utils/labParser';
 import { isMarkerOutOfRange } from '../types/health';
 import type { BodySystem, ClientProfile, RefSex } from '../types/health';
 
@@ -47,6 +47,8 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
   const [targetClientId, setTargetClientId] = useState<string>(defaultClientId || '');
   const [clientName, setClientName] = useState('');
   const [reportDate, setReportDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [isDateAutoDetected, setIsDateAutoDetected] = useState(false);
+  const [isDateManuallyEdited, setIsDateManuallyEdited] = useState(false);
   const [refSex, setRefSex] = useState<RefSex>('');
   const [reportLabel, setReportLabel] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -67,8 +69,17 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
     [previewSystems]
   );
 
+  const applyExtractedText = (text: string, forceDateUpdate = false) => {
+    setRawText(text);
+    const detected = extractReportDateFromText(text);
+    if (detected && (forceDateUpdate || !isDateManuallyEdited)) {
+      setReportDate(detected);
+      setIsDateAutoDetected(true);
+    }
+  };
+
   const handleTrySiMixed = () => {
-    setRawText(SAMPLE_SI_MIXED_LAB);
+    applyExtractedText(SAMPLE_SI_MIXED_LAB);
     setError('');
   };
 
@@ -84,7 +95,7 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
         if (!extracted.trim()) {
           setError('PDF appears to be a scanned image. Paste the values below or use a digital lab PDF.');
         } else {
-          setRawText(extracted);
+          applyExtractedText(extracted, true);
         }
       } catch {
         setError('Could not read this PDF. Please paste the lab text below.');
@@ -97,7 +108,7 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        setRawText(reader.result);
+        applyExtractedText(reader.result, true);
       }
     };
     reader.readAsText(file);
@@ -179,14 +190,21 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
           </div>
           <div>
             <label htmlFor="import-report-date" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Report Date
+              Report Date{' '}
+              {isDateAutoDetected && (
+                <span style={{ color: 'var(--status-success)', fontWeight: 600 }}>(from lab)</span>
+              )}
             </label>
             <input
               id="import-report-date"
               type="date"
               className="coach-textarea"
               value={reportDate}
-              onChange={(e) => setReportDate(e.target.value)}
+              onChange={(e) => {
+                setReportDate(e.target.value);
+                setIsDateManuallyEdited(true);
+                setIsDateAutoDetected(false);
+              }}
             />
           </div>
           <div>
@@ -304,7 +322,7 @@ export const ImportLabModal: React.FC<ImportLabModalProps> = ({
             placeholder={"Paste lab values (e.g., TSH: 3.1 uIU/mL, Total Cholesterol: 5.6 mmol/L) or upload a PDF / CSV..."}
             value={rawText}
             onChange={(e) => {
-              setRawText(e.target.value);
+              applyExtractedText(e.target.value);
               setError('');
             }}
           />
