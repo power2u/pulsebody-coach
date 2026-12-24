@@ -62,5 +62,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`PulseBody Coach listening on port ${PORT}`);
+  console.log(`Vireliqa listening on port ${PORT}`);
 });

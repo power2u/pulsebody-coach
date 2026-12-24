@@ -1,7 +1,8 @@
 import React from 'react';
-import { Sparkles, CheckSquare, Pill, TrendingUp, GitCompareArrows } from 'lucide-react';
+import { Sparkles, CheckSquare, Pill, TrendingUp, GitCompareArrows, HeartPulse, Utensils } from 'lucide-react';
 import { getSystemFlagCount, isMarkerOutOfRange, type BodySystem, type ClientProfile, type SystemId } from '../types/health';
 import { deduceMultiReportChanges } from '../utils/reportComparison';
+import { analyzeClinicalProfile } from '../utils/clinicalAnalysis';
 
 interface CoachWorkspaceProps {
   client: ClientProfile;
@@ -29,6 +30,8 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
 
   if (!focusSystem) return null;
 
+  const clinical = analyzeClinicalProfile(client, systems);
+
   // Cross-system metabolic / energy cluster detection
   const hasSugarFlag = systems.some((s) => s.id === 'pancreas' && s.markers.some(isMarkerOutOfRange));
   const hasLipidFlag = systems.some((s) => s.id === 'cholesterol' && s.markers.some(isMarkerOutOfRange));
@@ -43,15 +46,6 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
   } else if (hasBloodOrVitFlag) {
     clusterInsight =
       'Energy Cluster: Low haemoglobin/red-cell indices paired with low Vitamin D or B12 are top reversible drivers of daytime fatigue.';
-  }
-
-  // Drug-nutrient interaction hint
-  const medsJoined = client.medications.join(' ').toLowerCase();
-  let medHint: string | null = null;
-  if (medsJoined.includes('metformin')) {
-    medHint = 'Med Note: Long-term Metformin can lower Vitamin B12—keep an eye on B12 levels.';
-  } else if (medsJoined.includes('statin') || medsJoined.includes('atorvastatin') || medsJoined.includes('rosuvastatin')) {
-    medHint = 'Med Note: Statin therapy can occasionally cause muscle fatigue; monitor recovery & CoQ10-rich foods.';
   }
 
   // What Changed top deltas (step change vs previous report)
@@ -82,16 +76,16 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
         <div>
           <h3 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
             <CheckSquare size={15} color="var(--accent-primary)" />
-            Coach Action Plan — {focusSystem.name}
+            Clinical &amp; Coaching Plan — {focusSystem.name}
           </h3>
           <p className="panel-desc" style={{ fontSize: '12px' }}>
-            Select habits to include in the client&apos;s One-Tap Doctor &amp; Client Pack
+            Select habits to include in the client&apos;s Doctor &amp; Dietitian Pack
           </p>
         </div>
         <span className="tag-pill">{clientSelectedCount} selected</span>
       </div>
 
-      {/* Medications & Allergies Strip */}
+      {/* Medications, Diet & Allergies Strip */}
       <div
         style={{
           padding: '8px 10px',
@@ -111,9 +105,60 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
           <span style={{ color: 'var(--border-strong)' }}>|</span>
           <strong>Allergies:</strong>{' '}
           <span>{client.allergies.length ? client.allergies.join(', ') : 'None known'}</span>
+          {client.diet && (
+            <>
+              <span style={{ color: 'var(--border-strong)' }}>|</span>
+              <strong>Diet:</strong> <span>{client.diet}</span>
+            </>
+          )}
         </div>
-        {medHint && <div style={{ color: '#0369a1', fontSize: '11.5px' }}>{medHint}</div>}
+        {clinical.medTimings.map((mt) => (
+          <div key={mt} style={{ color: 'var(--accent-primary)', fontSize: '11.5px' }}>
+            {mt}
+          </div>
+        ))}
       </div>
+
+      {/* Metabolic & Clinical Ratios */}
+      {clinical.ratios.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
+            <HeartPulse size={13} color="var(--accent-primary)" /> Metabolic &amp; Clinical Ratios
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 6 }}>
+            {clinical.ratios.map((r) => {
+              const badgeColor =
+                r.status === 'optimal'
+                  ? 'var(--status-success)'
+                  : r.status === 'borderline'
+                  ? '#b45309'
+                  : '#b85627';
+              return (
+                <div
+                  key={r.id}
+                  style={{
+                    padding: '7px 9px',
+                    borderRadius: '8px',
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
+                    fontSize: '11.5px'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>{r.label}</span>
+                    <span className="font-mono-num" style={{ fontWeight: 700, color: badgeColor }}>
+                      {r.value}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {r.interpretation}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* What Changed Strip */}
       {topChanges.length > 0 && (
@@ -122,7 +167,7 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
             <TrendingUp size={13} /> What changed:
           </span>
           {topChanges.map((c) => (
-            <span key={c.name} className="tag-pill">
+            <span key={c.name} className="tag-pill font-mono-num">
               {c.name} {c.delta > 0 ? `↑ +${c.delta}` : `↓ ${c.delta}`}
             </span>
           ))}
@@ -166,6 +211,34 @@ export const CoachWorkspace: React.FC<CoachWorkspaceProps> = ({
                 <div style={{ color: 'var(--text-secondary)', lineHeight: 1.4 }}>{panel.deduction}</div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Dietitian Nutrition Protocol */}
+      {clinical.dietActions.length > 0 && (
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: 'var(--accent-soft)',
+            border: '1px solid var(--border-subtle)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            fontSize: '12px'
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, color: 'var(--accent-primary)' }}>
+            <Utensils size={13} /> Clinical Dietitian Protocol{client.diet ? ` (${client.diet})` : ''}
+          </span>
+          {clinical.dietActions.map((da) => (
+            <div key={da.category} style={{ fontSize: '11.5px', lineHeight: 1.45, color: 'var(--text-primary)' }}>
+              <strong>{da.category}:</strong> {da.guidance}
+            </div>
+          ))}
+          <div style={{ fontSize: '11px', color: 'var(--text-secondary)', borderTop: '1px solid var(--border-subtle)', paddingTop: 4 }}>
+            <strong>Suggested Re-test:</strong> {clinical.retestWindow}
           </div>
         </div>
       )}

@@ -397,16 +397,16 @@ export function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="brand-group">
-          <div className="brand-mark">PB</div>
+          <div className="brand-mark">VQ</div>
           <div>
             <div className="client-heading">
-              <h1>{currentClient ? currentClient.displayName : 'PulseBody Coach'}</h1>
-              <span className="tag-pill">PulseBody Coach</span>
+              <h1>{currentClient ? currentClient.displayName : 'Vireliqa'}</h1>
+              <span className="tag-pill">Vireliqa</span>
             </div>
             <p className="client-meta">
               {currentClient
-                ? currentClient.subtitle
-                : 'Import a lab report to store & compare across visits'}
+                ? `${currentClient.subtitle}${currentClient.diet ? ` · ${currentClient.diet}` : ''}`
+                : 'Clinical Biomarker & Metabolic Intelligence'}
             </p>
           </div>
         </div>

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Copy, Check, Printer, X, Stethoscope } from 'lucide-react';
 import { isMarkerOutOfRange, type ClientProfile, type LabReport } from '../types/health';
+import { analyzeClinicalProfile } from '../utils/clinicalAnalysis';
+import { deduceMultiReportChanges } from '../utils/reportComparison';
 
 interface ShareSummaryModalProps {
   client: ClientProfile;
@@ -36,6 +38,9 @@ export const ShareSummaryModal: React.FC<ShareSummaryModalProps> = ({
     })
   );
 
+  const clinical = analyzeClinicalProfile(client, report.systems);
+  const panelDeductions = deduceMultiReportChanges(client.reports);
+
   // Auto-generate smart doctor questions from flagged systems
   const doctorQuestions: string[] = [];
   const hasFlag = (sysId: string) =>
@@ -61,14 +66,36 @@ export const ShareSummaryModal: React.FC<ShareSummaryModalProps> = ({
   }
 
   const summary = [
-    `ONE-TAP DOCTOR & CLIENT PACK — ${client.displayName}`,
-    `Report: ${report.label}`,
+    `VIRELIQA CLINICAL & COACHING PACK — ${client.displayName}`,
+    `Report: ${report.label} (${report.date})${client.diet ? ` | Diet: ${client.diet}` : ''}`,
     `Medicines: ${client.medications.length ? client.medications.join(', ') : 'None'} | Allergies: ${
       client.allergies.length ? client.allergies.join(', ') : 'None known'
     }`,
     '',
     'Key Focus Markers & Changes:',
     flagged.length ? flagged.join('\n') : '• All markers within lab range',
+    ...(clinical.ratios.length
+      ? [
+          '',
+          'Metabolic & Clinical Ratios:',
+          ...clinical.ratios.map((r) => `• ${r.label}: ${r.value} — ${r.interpretation}`)
+        ]
+      : []),
+    ...(panelDeductions.length
+      ? [
+          '',
+          `Multi-Report Longitudinal Deductions (${client.reports.length} reports):`,
+          ...panelDeductions.map((p) => `• ${p.panelTitle}: ${p.deduction}`)
+        ]
+      : []),
+    ...(clinical.dietActions.length
+      ? [
+          '',
+          'Clinical Dietitian Protocol:',
+          ...clinical.dietActions.map((d) => `• ${d.category}: ${d.guidance}`),
+          `• Suggested Re-test: ${clinical.retestWindow}`
+        ]
+      : []),
     '',
     'Agreed Coaching Habits:',
     chosenHabits.length ? chosenHabits.join('\n') : '• (Select habits in Coach Mode to include them here)',
@@ -89,12 +116,12 @@ export const ShareSummaryModal: React.FC<ShareSummaryModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="One-Tap Doctor and Client Pack">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Vireliqa Doctor and Client Pack">
       <div className="modal-card">
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Stethoscope size={16} color="var(--accent-primary)" />
-            One-Tap Doctor &amp; Client Pack
+            Vireliqa Doctor &amp; Dietitian Pack
           </h3>
           <button type="button" className="btn" onClick={onClose} aria-label="Close">
             <X size={14} />
