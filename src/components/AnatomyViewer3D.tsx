@@ -214,13 +214,13 @@ export const AnatomyViewer3D: React.FC<AnatomyViewer3DProps> = ({
         const intCenter = new THREE.Vector3();
         intBox.getSize(intSize);
         intBox.getCenter(intCenter);
-        const intScale = 1.38 / Math.max(intSize.y, 0.001);
+        const intScale = 1.66 / Math.max(intSize.y, 0.001);
 
         internalGroup.scale.setScalar(intScale);
         internalGroup.position.set(
           -intCenter.x * intScale,
-          -intCenter.y * intScale + 0.06,
-          -intCenter.z * intScale + 0.02
+          -intCenter.y * intScale - 0.025,
+          -intCenter.z * intScale + 0.01
         );
         rootGroup.add(internalGroup);
 

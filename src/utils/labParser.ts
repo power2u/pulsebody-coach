@@ -214,19 +214,34 @@ export const MARKER_RULES: MarkerRule[] = [
   { systemId: 'thyroid', name: 'TSH', patterns: [/\btsh\b/i, /thyroid\s*stimulating/i], unit: 'µIU/mL', min: 0.4, max: 4.2, minPlausible: 0.01, maxPlausible: 200, guideline: 'ATA / Endocrine Society' },
   {
     systemId: 'thyroid', name: 'Free T4', patterns: [/\bfree\s*t4\b/i, /\bft4\b/i], unit: 'ng/dL', min: 0.8, max: 1.8, minPlausible: 0.1, maxPlausible: 20, guideline: 'ATA',
-    conversions: [{ pattern: /pmol\s*\/\s*l/i, convert: (v) => v / 12.87 }]
+    conversions: [
+      { pattern: /pmol\s*\/\s*l/i, convert: (v) => v / 12.87 },
+      { pattern: /ng\s*\/\s*ml/i, convert: (v) => v * 100 },
+      { pattern: /pg\s*\/\s*ml/i, convert: (v) => v * 0.1 }
+    ]
   },
   {
     systemId: 'thyroid', name: 'T4', patterns: [/\bt4\b/i, /thyroxine/i], unit: 'µg/dL', min: 4.8, max: 11.7, minPlausible: 0.5, maxPlausible: 50, guideline: 'ATA',
-    conversions: [{ pattern: /nmol\s*\/\s*l/i, convert: (v) => v / 12.87 }]
+    conversions: [
+      { pattern: /nmol\s*\/\s*l/i, convert: (v) => v / 12.87 },
+      { pattern: /ng\s*\/\s*dl/i, convert: (v) => v / 1000 },
+      { pattern: /ng\s*\/\s*ml/i, convert: (v) => v / 10 }
+    ]
   },
   {
     systemId: 'thyroid', name: 'Free T3', patterns: [/\bfree\s*t3\b/i, /\bft3\b/i], unit: 'pg/mL', min: 2.0, max: 4.4, minPlausible: 0.2, maxPlausible: 30, guideline: 'ATA',
-    conversions: [{ pattern: /pmol\s*\/\s*l/i, convert: (v) => v / 1.536 }]
+    conversions: [
+      { pattern: /pmol\s*\/\s*l/i, convert: (v) => v / 1.536 },
+      { pattern: /ng\s*\/\s*dl/i, convert: (v) => v * 10 }
+    ]
   },
   {
     systemId: 'thyroid', name: 'T3', patterns: [/\bt3\b/i, /triiodothyronine/i], unit: 'ng/dL', min: 80, max: 200, minPlausible: 10, maxPlausible: 600, guideline: 'ATA',
-    conversions: [{ pattern: /nmol\s*\/\s*l/i, convert: (v) => v * 65.1 }]
+    conversions: [
+      { pattern: /nmol\s*\/\s*l/i, convert: (v) => v * 65.1 },
+      { pattern: /ng\s*\/\s*ml/i, convert: (v) => v * 100 },
+      { pattern: /pg\s*\/\s*ml/i, convert: (v) => v * 0.1 }
+    ]
   },
   { systemId: 'thyroid', name: 'Anti-TPO', patterns: [/anti[\s-]*tpo/i, /thyroid\s*peroxidase/i], unit: 'IU/mL', min: 0, max: 34, minPlausible: 0, maxPlausible: 5000, guideline: 'ATA' },
 
@@ -277,18 +292,36 @@ export const MARKER_RULES: MarkerRule[] = [
   { systemId: 'blood', name: 'MCH', patterns: [/\bmch\b/i], unit: 'pg', min: 27, max: 32, minPlausible: 12, maxPlausible: 50, guideline: 'ICSH' },
   { systemId: 'blood', name: 'MCHC', patterns: [/\bmchc\b/i], unit: 'g/dL', min: 31.5, max: 34.5, minPlausible: 20, maxPlausible: 45, guideline: 'ICSH' },
   { systemId: 'blood', name: 'RBC Count', patterns: [/\brbc\b/i, /red\s*blood\s*cell/i], unit: 'M/µL', min: 3.8, max: 5.2, maleMin: 4.5, maleMax: 5.9, minPlausible: 1.5, maxPlausible: 10, guideline: 'ICSH' },
-  { systemId: 'blood', name: 'WBC Count', patterns: [/\bwbc\b/i, /total\s*leukocyte/i, /\btlc\b/i], unit: 'K/µL', min: 4.0, max: 11.0, minPlausible: 0.5, maxPlausible: 100, guideline: 'ICSH' },
-  { systemId: 'blood', name: 'Platelets', patterns: [/platelet/i, /\bplt\b/i], unit: 'K/µL', min: 150, max: 450, minPlausible: 10, maxPlausible: 1500, guideline: 'ICSH' },
-  { systemId: 'blood', name: 'Ferritin', patterns: [/ferritin/i], unit: 'ng/mL', min: 20, max: 150, maleMin: 30, maleMax: 300, minPlausible: 1, maxPlausible: 5000, guideline: 'WHO' },
+  {
+    systemId: 'blood', name: 'WBC Count', patterns: [/\bwbc\b/i, /total\s*leukocyte/i, /\btlc\b/i], unit: 'K/µL', min: 4.0, max: 11.0, minPlausible: 0.5, maxPlausible: 100, guideline: 'ICSH',
+    conversions: [{ pattern: /(?:cells\s*)?\/\s*cumm/i, convert: (v) => (v > 100 ? v / 1000 : v) }]
+  },
+  {
+    systemId: 'blood', name: 'Platelets', patterns: [/platelet/i, /\bplt\b/i], unit: 'K/µL', min: 150, max: 450, minPlausible: 10, maxPlausible: 1500, guideline: 'ICSH',
+    conversions: [
+      { pattern: /lakhs?\s*\/\s*cumm/i, convert: (v) => v * 100 },
+      { pattern: /(?:cells\s*)?\/\s*cumm/i, convert: (v) => (v > 100 ? v / 1000 : v) }
+    ]
+  },
+  {
+    systemId: 'blood', name: 'Ferritin', patterns: [/ferritin/i], unit: 'ng/mL', min: 20, max: 150, maleMin: 30, maleMax: 300, minPlausible: 1, maxPlausible: 5000, guideline: 'WHO',
+    conversions: [{ pattern: /pmol\s*\/\s*l/i, convert: (v) => v * 0.445 }]
+  },
   {
     systemId: 'blood', name: 'Serum Iron', patterns: [/serum\s*iron/i, /\biron\b/i], unit: 'µg/dL', min: 50, max: 170, minPlausible: 5, maxPlausible: 600, guideline: 'Standard Lab',
-    conversions: [{ pattern: /[uµ]mol\s*\/\s*l/i, convert: (v) => v * 5.585 }]
+    conversions: [{ pattern: /[uµμ]\s*mol\s*\/\s*l/i, convert: (v) => v * 5.585 }]
   },
 
   // Inflammation
   { systemId: 'inflammation', name: 'ESR', patterns: [/\besr\b/i, /sedimentation\s*rate/i], unit: 'mm/hr', min: 0, max: 20, maleMin: 0, maleMax: 15, minPlausible: 0, maxPlausible: 150, guideline: 'ICSH' },
-  { systemId: 'inflammation', name: 'hs-CRP', patterns: [/hs[\s-]*crp/i, /\bcrp\b/i, /c[\s-]*reactive/i], unit: 'mg/L', min: 0, max: 3.0, minPlausible: 0, maxPlausible: 300, guideline: 'AHA/CDC' },
-  { systemId: 'inflammation', name: 'Homocysteine', patterns: [/homocysteine/i], unit: 'µmol/L', min: 5, max: 15, minPlausible: 1, maxPlausible: 150, guideline: 'Standard Lab' },
+  {
+    systemId: 'inflammation', name: 'hs-CRP', patterns: [/hs[\s-]*crp/i, /\bcrp\b/i, /c[\s-]*reactive/i], unit: 'mg/L', min: 0, max: 3.0, minPlausible: 0, maxPlausible: 300, guideline: 'AHA/CDC',
+    conversions: [{ pattern: /mg\s*\/\s*dl/i, convert: (v) => v * 10 }]
+  },
+  {
+    systemId: 'inflammation', name: 'Homocysteine', patterns: [/homocysteine/i], unit: 'µmol/L', min: 5, max: 15, minPlausible: 1, maxPlausible: 150, guideline: 'Standard Lab',
+    conversions: [{ pattern: /mg\s*\/\s*l/i, convert: (v) => v * 7.397 }]
+  },
 
   // Liver
   { systemId: 'liver', name: 'ALT', patterns: [/\balt\b/i, /\bsgpt\b/i], excludePatterns: [/ast\s*\/\s*alt/i, /alt\s*\/\s*ast/i], unit: 'U/L', min: 0, max: 35, maleMin: 0, maleMax: 45, minPlausible: 2, maxPlausible: 2000, guideline: 'AASLD' },
@@ -297,7 +330,7 @@ export const MARKER_RULES: MarkerRule[] = [
   { systemId: 'liver', name: 'GGT', patterns: [/\bggt\b/i, /gamma[\s-]*gt/i], unit: 'U/L', min: 0, max: 40, maleMin: 0, maleMax: 60, minPlausible: 2, maxPlausible: 2000, guideline: 'Standard Lab' },
   {
     systemId: 'liver', name: 'Total Bilirubin', patterns: [/total\s*bilirubin/i, /\bbilirubin\b/i], unit: 'mg/dL', min: 0.2, max: 1.2, minPlausible: 0.05, maxPlausible: 40, guideline: 'Standard Lab',
-    conversions: [{ pattern: /[uµ]mol\s*\/\s*l/i, convert: (v) => v / 17.1 }]
+    conversions: [{ pattern: /[uµμ]\s*mol\s*\/\s*l/i, convert: (v) => v / 17.1 }]
   },
   {
     systemId: 'liver', name: 'Albumin', patterns: [/albumin/i], excludePatterns: [/microalbumin/i, /urine/i, /globulin/i], unit: 'g/dL', min: 3.5, max: 5.2, minPlausible: 1.0, maxPlausible: 8.0, guideline: 'Standard Lab',
@@ -322,12 +355,12 @@ export const MARKER_RULES: MarkerRule[] = [
   // Kidneys
   {
     systemId: 'kidneys', name: 'Creatinine', patterns: [/creatinine/i], excludePatterns: [/bun\s*\/\s*creat/i, /ratio/i], unit: 'mg/dL', min: 0.55, max: 1.05, maleMin: 0.7, maleMax: 1.3, minPlausible: 0.1, maxPlausible: 25, guideline: 'KDIGO',
-    conversions: [{ pattern: /[uµ]mol\s*\/\s*l/i, convert: (v) => v / 88.4 }]
+    conversions: [{ pattern: /[uµμ]\s*mol\s*\/\s*l/i, convert: (v) => v / 88.4 }]
   },
   { systemId: 'kidneys', name: 'eGFR', patterns: [/egfr/i], unit: 'mL/min', min: 60, max: 120, minPlausible: 5, maxPlausible: 200, guideline: 'KDIGO' },
   {
     systemId: 'kidneys', name: 'Uric Acid', patterns: [/uric\s*acid/i], unit: 'mg/dL', min: 2.6, max: 6.0, maleMin: 3.5, maleMax: 7.2, minPlausible: 0.5, maxPlausible: 20, guideline: 'Standard Lab',
-    conversions: [{ pattern: /[uµ]mol\s*\/\s*l/i, convert: (v) => v / 59.48 }]
+    conversions: [{ pattern: /[uµμ]\s*mol\s*\/\s*l/i, convert: (v) => v / 59.48 }]
   },
   {
     systemId: 'kidneys', name: 'BUN / Urea', patterns: [/\bbun\b/i, /blood\s*urea/i], excludePatterns: [/bun\s*\/\s*creat/i], unit: 'mg/dL', min: 7, max: 20, minPlausible: 2, maxPlausible: 200, guideline: 'KDIGO',
@@ -353,7 +386,10 @@ export const MARKER_RULES: MarkerRule[] = [
   },
   {
     systemId: 'vitamins', name: 'Vitamin B12', patterns: [/vit(amin)?\s*b12/i, /\bb12\b/i, /cobalamin/i], unit: 'pg/mL', min: 211, max: 946, guideline: 'Standard Lab',
-    conversions: [{ pattern: /pmol\s*\/\s*l/i, convert: (v) => v * 1.355 }]
+    conversions: [
+      { pattern: /pmol\s*\/\s*l/i, convert: (v) => v * 1.355 },
+      { pattern: /ng\s*\/\s*ml/i, convert: (v) => v * 1000 }
+    ]
   },
   {
     systemId: 'vitamins', name: 'Folate', patterns: [/folate/i, /folic\s*acid/i], unit: 'ng/mL', min: 4.0, max: 20.0, guideline: 'WHO',
@@ -391,17 +427,12 @@ function extractMarkerValueFromLine(
 
   // 1. Prioritize a number immediately followed by a recognized lab unit
   const unitRx =
-    /(\d+(?:\.\d+)?)\s*(mg\/dL|gm?\/dL|gm?%|g\/L|mmol\/mol|mmol\/L|[uµ]mol\/L|nmol\/L|pmol\/L|[uµm]IU\/mL|mIU\/L|ng\/mL|ng\/dL|pg\/mL|[uµ]g\/dL|[uµ]g\/L|IU\/mL|IU\/L|U\/L|mEq\/L|mm\/hr|mg\/L|mL\/min|fL|pg|M\/[uµ]L|K\/[uµ]L|lakhs?\/cumm|thou\/cumm|cells\/cumm|\/cumm|mill\/cumm|%)/i;
+    /(\d+(?:\.\d+)?)\s*(mg\s*\/\s*dL|gm?\s*\/\s*dL|gm?%|g\s*\/\s*L|mmol\s*\/\s*mol|mmol\s*\/\s*L|[uµμ]\s*mol\s*\/\s*L|nmol\s*\/\s*L|pmol\s*\/\s*L|[uµμm]\s*IU\s*\/\s*mL|mIU\s*\/\s*L|ng\s*\/\s*mL|ng\s*\/\s*dL|pg\s*\/\s*mL|[uµμ]\s*g\s*\/\s*dL|mcg\s*\/\s*dL|[uµμ]\s*g\s*\/\s*L|IU\s*\/\s*mL|IU\s*\/\s*L|U\s*\/\s*L|mEq\s*\/\s*L|mm\s*\/\s*hr|mg\s*\/\s*L|mL\s*\/\s*min|fL|pg|M\s*\/\s*[uµμ]L|K\s*\/\s*[uµμ]L|lakhs?\s*\/\s*cumm|thou\s*\/\s*cumm|cells\s*\/\s*cumm|\/\s*cumm|mill\s*\/\s*cumm|%)/i;
   const unitMatch = cleaned.match(unitRx);
   if (unitMatch) {
-    let rawVal = parseFloat(unitMatch[1]);
-    const rawUnit = unitMatch[2].trim();
+    const rawVal = parseFloat(unitMatch[1]);
+    const rawUnit = unitMatch[2].replace(/\s*\/\s*/g, '/').trim();
     if (!Number.isNaN(rawVal)) {
-      if (/lakhs?\/cumm/i.test(rawUnit)) {
-        rawVal = roundSmart(rawVal * 100);
-      } else if (/cells\/cumm|\/cumm/i.test(rawUnit) && rawVal > 100) {
-        rawVal = roundSmart(rawVal / 1000);
-      }
       return { rawVal, rawUnit };
     }
   }
@@ -487,9 +518,10 @@ export function parseLabText(rawText: string, refSex: 'female' | 'male' | '' = '
 
       let standardizedVal = rawVal;
       let activeConv: UnitConversion | undefined;
+      const unitCheckTarget = rawUnit || combinedLine;
       if (rule.conversions) {
         for (const conv of rule.conversions) {
-          if (conv.pattern.test(combinedLine)) {
+          if (conv.pattern.test(unitCheckTarget)) {
             standardizedVal = roundSmart(conv.convert(rawVal));
             activeConv = conv;
             break;
